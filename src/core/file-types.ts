@@ -133,6 +133,8 @@ export interface UniversalFileItem {
   canvaData?: CanvaDesignData;
   codeData?: CodeOrArchiveData;
   mediaBinaryData?: MediaOrBinaryData;
+  rawBuffer?: ArrayBuffer;
+  rawUri?: string;
 }
 
 export function detectFileCategory(filename: string, mimeType = ''): {
