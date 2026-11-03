@@ -38,12 +38,12 @@ export interface ExcelSheetData {
   name: string;
   columns: string[];
   rows: (string | number)[][];
-  formulas?: Record<string, string>; // e.g., "C6": "=SUM(C1:C5)"
+  formulas?: Record<string, string>;
   summaryMetrics?: { label: string; value: string; delta: string; positive: boolean }[];
 }
 
 export interface PdfDocumentData {
-  objectUrl?: string; // If loaded from a real user PDF file
+  objectUrl?: string;
   docId: string;
   pageCount: number;
   isSigned: boolean;
@@ -135,100 +135,6 @@ export interface UniversalFileItem {
   mediaBinaryData?: MediaOrBinaryData;
 }
 
-export interface FormatStyleMeta {
-  label: string;
-  shortBadge: string;
-  primaryHex: string;
-  bgTintClass: string;
-  textClass: string;
-  borderClass: string;
-  solidBgClass: string;
-}
-
-export const FORMAT_META: Record<FileCategory, FormatStyleMeta> = {
-  word: {
-    label: 'MS Word',
-    shortBadge: 'DOCX',
-    primaryHex: '#2B579A',
-    bgTintClass: 'bg-[#2B579A]/15',
-    textClass: 'text-[#60A5FA]',
-    borderClass: 'border-[#2B579A]/40',
-    solidBgClass: 'bg-[#2B579A]',
-  },
-  excel: {
-    label: 'MS Excel',
-    shortBadge: 'XLSX',
-    primaryHex: '#217346',
-    bgTintClass: 'bg-[#217346]/15',
-    textClass: 'text-[#34D399]',
-    borderClass: 'border-[#217346]/40',
-    solidBgClass: 'bg-[#217346]',
-  },
-  pdf: {
-    label: 'Adobe PDF',
-    shortBadge: 'PDF',
-    primaryHex: '#E5252A',
-    bgTintClass: 'bg-[#E5252A]/15',
-    textClass: 'text-[#FB7185]',
-    borderClass: 'border-[#E5252A]/40',
-    solidBgClass: 'bg-[#E5252A]',
-  },
-  pptx: {
-    label: 'PowerPoint',
-    shortBadge: 'PPTX',
-    primaryHex: '#D24726',
-    bgTintClass: 'bg-[#D24726]/15',
-    textClass: 'text-[#FB923C]',
-    borderClass: 'border-[#D24726]/40',
-    solidBgClass: 'bg-[#D24726]',
-  },
-  canva: {
-    label: 'Canva Design',
-    shortBadge: 'CANVA',
-    primaryHex: '#00C4CC',
-    bgTintClass: 'bg-cyan-500/15',
-    textClass: 'text-cyan-300',
-    borderClass: 'border-cyan-500/40',
-    solidBgClass: 'bg-gradient-to-br from-[#00C4CC] to-[#7D2AE8]',
-  },
-  code: {
-    label: 'Code & Spec',
-    shortBadge: 'CODE',
-    primaryHex: '#7C3AED',
-    bgTintClass: 'bg-purple-500/15',
-    textClass: 'text-purple-300',
-    borderClass: 'border-purple-500/40',
-    solidBgClass: 'bg-purple-600',
-  },
-  archive: {
-    label: 'Archive Pack',
-    shortBadge: 'ZIP',
-    primaryHex: '#D97706',
-    bgTintClass: 'bg-amber-500/15',
-    textClass: 'text-amber-300',
-    borderClass: 'border-amber-500/40',
-    solidBgClass: 'bg-amber-600',
-  },
-  media: {
-    label: 'Studio Media',
-    shortBadge: 'MEDIA',
-    primaryHex: '#EC4899',
-    bgTintClass: 'bg-pink-500/15',
-    textClass: 'text-pink-300',
-    borderClass: 'border-pink-500/40',
-    solidBgClass: 'bg-pink-600',
-  },
-  binary: {
-    label: 'Universal Binary',
-    shortBadge: 'HEX',
-    primaryHex: '#64748B',
-    bgTintClass: 'bg-slate-500/15',
-    textClass: 'text-slate-300',
-    borderClass: 'border-slate-500/40',
-    solidBgClass: 'bg-slate-600',
-  },
-};
-
 export function detectFileCategory(filename: string, mimeType = ''): {
   category: FileCategory;
   extension: string;
@@ -296,4 +202,3 @@ export function formatByteSize(bytes: number): string {
   const mb = kb / 1024;
   return `${mb.toFixed(2)} MB`;
 }
-
