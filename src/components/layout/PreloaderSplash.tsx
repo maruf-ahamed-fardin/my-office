@@ -91,7 +91,7 @@ export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#080C14" />
+      <StatusBar barStyle="light-content" />
 
       <View style={styles.topTelemetry}>
         <View style={styles.telemetryDotRow}>

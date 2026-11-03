@@ -730,7 +730,6 @@ export default function App() {
     <SafeAreaView style={[styles.root, { backgroundColor: theme.bg }]}>
       <StatusBar
         barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={theme.bg}
       />
 
       {toastMsg && (
