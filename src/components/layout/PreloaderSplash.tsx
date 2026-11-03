@@ -1,114 +1,230 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  SafeAreaView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Feather } from '@expo/vector-icons';
 
 interface PreloaderSplashProps {
   visible: boolean;
   onComplete: () => void;
 }
 
-export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({ visible, onComplete }) => {
-  const [progress, setProgress] = useState(14);
-  const [stageLabel, setStageLabel] = useState('Mounting zero-copy mmap descriptors...');
+const ENGINE_PILLS = [
+  { label: 'DOCX', color: '#60A5FA', bg: 'rgba(43, 87, 154, 0.28)' },
+  { label: 'XLSX', color: '#34D399', bg: 'rgba(33, 115, 70, 0.28)' },
+  { label: 'PDF', color: '#FB7185', bg: 'rgba(229, 37, 42, 0.28)' },
+  { label: 'PPTX', color: '#FB923C', bg: 'rgba(210, 71, 38, 0.28)' },
+  { label: 'CANVA', color: '#22D3EE', bg: 'rgba(0, 196, 204, 0.28)' },
+  { label: 'ZIP/HEX', color: '#FBBF24', bg: 'rgba(217, 119, 6, 0.28)' },
+];
+
+export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
+  visible,
+  onComplete,
+}) => {
+  const [stepLabel, setStepLabel] = useState('Mounting zero-copy mmap descriptors...');
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const progressAnim = useRef(new Animated.Value(0.15)).current;
 
   useEffect(() => {
     if (!visible) return;
-    setProgress(18);
-    setStageLabel('Mounting zero-copy mmap descriptors...');
+    setStepLabel('Mounting zero-copy mmap descriptors...');
+    progressAnim.setValue(0.15);
+
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scaleAnim, {
+          toValue: 1.07,
+          duration: 520,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(scaleAnim, {
+          toValue: 1,
+          duration: 520,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    pulseLoop.start();
+
+    Animated.timing(progressAnim, {
+      toValue: 1,
+      duration: 840,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
 
     const t1 = setTimeout(() => {
-      setProgress(58);
-      setStageLabel('Hydrating OpenXML, PDFium & 2D Grid engines...');
-    }, 220);
+      setStepLabel('Hydrating OpenXML, PDFium & 2D Grid engines...');
+    }, 260);
 
     const t2 = setTimeout(() => {
-      setProgress(92);
-      setStageLabel('Linking Canva Vector & Archive stream workers...');
-    }, 460);
+      setStepLabel('Linking Canva Vector & Archive stream workers...');
+    }, 540);
 
     const t3 = setTimeout(() => {
-      setProgress(100);
-      setStageLabel('Workspace ready (120Hz locked)');
-    }, 680);
-
-    const t4 = setTimeout(() => {
       onComplete();
-    }, 840);
+    }, 900);
 
     return () => {
+      pulseLoop.stop();
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
-      clearTimeout(t4);
     };
-  }, [visible, onComplete]);
+  }, [visible, onComplete, progressAnim, scaleAnim]);
 
   if (!visible) return null;
 
+  const progressWidth = progressAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', '100%'],
+  });
+
   return (
-    <div className="absolute inset-0 z-50 bg-[#080C14] text-white flex flex-col items-center justify-between p-7 select-none">
-      {/* Top Technical Telemetry Header */}
-      <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 pt-4">
-        <span className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping" />
-          <span>FOLIO ENGINE v1.0</span>
-        </span>
-        <span>MMAP + WASM CORE</span>
-      </div>
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#080C14" />
 
-      {/* Center Emblem & Progress */}
-      <div className="flex flex-col items-center text-center my-auto">
-        <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 flex items-center justify-center border border-white/20 animate-preloader-emblem">
-          <svg
-            className="w-10 h-10 text-white"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-          >
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <path d="M9 15l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </div>
+      <View style={styles.topTelemetry}>
+        <View style={styles.telemetryDotRow}>
+          <View style={styles.liveDot} />
+          <Text style={styles.telemetryText}>FOLIO REACT NATIVE ENGINE</Text>
+        </View>
+        <Text style={styles.telemetryText}>MMAP + JSI</Text>
+      </View>
 
-        <h1 className="text-xl font-extrabold tracking-tight mt-5">Folio Universal Office</h1>
-        <p className="text-xs text-slate-400 mt-1 h-4">{stageLabel}</p>
+      <View style={styles.centerContent}>
+        <Animated.View
+          style={[
+            styles.emblemBox,
+            { transform: [{ scale: scaleAnim }] },
+          ]}
+        >
+          <Feather name="layers" size={36} color="#FFFFFF" />
+        </Animated.View>
 
-        {/* Smooth Deterministic Progress Bar */}
-        <div className="w-52 h-1.5 bg-slate-800/90 rounded-full overflow-hidden mt-5 border border-slate-700/50">
-          <div
-            style={{ width: `${progress}%` }}
-            className="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-indigo-500 rounded-full transition-all duration-200 ease-out"
-          />
-        </div>
+        <Text style={styles.title}>Folio Universal Office</Text>
+        <Text style={styles.subtitle}>{stepLabel}</Text>
 
-        {/* Format Engine Readiness Pills */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 mt-5">
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#2B579A]/25 text-blue-300 border border-[#2B579A]/50">
-            DOCX
-          </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#217346]/25 text-emerald-300 border border-[#217346]/50">
-            XLSX
-          </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#E5252A]/25 text-rose-300 border border-[#E5252A]/50">
-            PDF
-          </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#D24726]/25 text-orange-300 border border-[#D24726]/50">
-            PPTX
-          </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-            CANVA
-          </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/40">
-            ZIP/HEX
-          </span>
-        </div>
-      </div>
+        <View style={styles.progressTrack}>
+          <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
+        </View>
 
-      {/* Bottom Cold-Start SLA Badge */}
-      <div className="text-[11px] font-mono text-slate-500 pb-2">
-        Zero-Lag Streaming Pipeline • Ready
-      </div>
-    </div>
+        <View style={styles.pillsContainer}>
+          {ENGINE_PILLS.map((pill) => (
+            <View
+              key={pill.label}
+              style={[styles.pill, { backgroundColor: pill.bg }]}
+            >
+              <Text style={[styles.pillText, { color: pill.color }]}>
+                {pill.label}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <Text style={styles.footerText}>Cold Start &lt; 240ms • 120Hz Ready</Text>
+    </SafeAreaView>
   );
 };
 
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#080C14',
+    justifyContent: 'space-between',
+    padding: 28,
+  },
+  topTelemetry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+  },
+  telemetryDotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#3B82F6',
+    marginRight: 7,
+  },
+  telemetryText: {
+    color: '#64748B',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  centerContent: {
+    alignItems: 'center',
+  },
+  emblemBox: {
+    width: 82,
+    height: 82,
+    borderRadius: 24,
+    backgroundColor: '#2563EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  title: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: 18,
+    letterSpacing: -0.4,
+  },
+  subtitle: {
+    color: '#94A3B8',
+    fontSize: 12,
+    marginTop: 6,
+  },
+  progressTrack: {
+    width: 210,
+    height: 6,
+    backgroundColor: '#1E293B',
+    borderRadius: 99,
+    overflow: 'hidden',
+    marginTop: 22,
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#3B82F6',
+    borderRadius: 99,
+  },
+  pillsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 18,
+  },
+  pill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  pillText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  footerText: {
+    color: '#475569',
+    fontSize: 11,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+});

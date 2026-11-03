@@ -1,5 +1,8 @@
 import React from 'react';
-import { FileCategory, FORMAT_META } from '../../core/file-types';
+import { StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { FileCategory } from '../../core/file-types';
+import { NATIVE_FORMAT_PALETTE } from '../../theme/theme';
 
 interface FormatEmblemProps {
   category: FileCategory;
@@ -12,77 +15,55 @@ export const FormatEmblem: React.FC<FormatEmblemProps> = ({
   extension,
   size = 'md',
 }) => {
-  const meta = FORMAT_META[category] || FORMAT_META.binary;
+  const palette = NATIVE_FORMAT_PALETTE[category] || NATIVE_FORMAT_PALETTE.binary;
 
-  const sizeClasses =
+  const dimensions =
     size === 'sm'
-      ? 'w-8 h-8 rounded-lg text-[11px]'
+      ? { box: 36, radius: 10, icon: 16, font: 8 }
       : size === 'lg'
-      ? 'w-12 h-12 rounded-2xl text-xs'
-      : 'w-10 h-10 rounded-xl text-xs';
+      ? { box: 50, radius: 14, icon: 22, font: 10 }
+      : { box: 44, radius: 12, icon: 19, font: 9 };
 
   return (
-    <div
-      className={`${sizeClasses} ${meta.bgTintClass} ${meta.borderClass} ${meta.textClass} border flex flex-col items-center justify-center font-bold tracking-tight shrink-0 select-none shadow-xs`}
+    <View
+      style={[
+        styles.container,
+        {
+          width: dimensions.box,
+          height: dimensions.box,
+          borderRadius: dimensions.radius,
+          backgroundColor: palette.tintBg,
+          borderColor: palette.borderHex,
+        },
+      ]}
     >
-      {category === 'word' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M4 5l3.5 14L12 8l4.5 11L20 5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-      {category === 'excel' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <rect x="3" y="3" width="18" height="18" rx="2" />
-          <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
-        </svg>
-      )}
-      {category === 'pdf' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <path d="M14 2v6h6" />
-          <path d="M9 15h6" />
-        </svg>
-      )}
-      {category === 'pptx' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <rect x="2" y="4" width="20" height="14" rx="2" />
-          <path d="M8 21h8M12 18v3" strokeLinecap="round" />
-        </svg>
-      )}
-      {category === 'canva' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M14.5 9.5a3.5 3.5 0 1 0 0 5" strokeLinecap="round" />
-        </svg>
-      )}
-      {category === 'archive' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M21 8v13H3V8" />
-          <path d="M1 3h22v5H1z" />
-          <path d="M10 12h4" />
-        </svg>
-      )}
-      {category === 'code' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <polyline points="16 18 22 12 16 6" />
-          <polyline points="8 6 2 12 8 18" />
-        </svg>
-      )}
-      {category === 'media' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <polygon points="5 3 19 12 5 21 5 3" />
-        </svg>
-      )}
-      {category === 'binary' && (
-        <svg className="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <rect x="4" y="4" width="16" height="16" rx="2" />
-          <path d="M9 9h6v6H9z" />
-        </svg>
-      )}
-      <span className="leading-none font-mono text-[10px] tracking-tighter">
-        {(extension || meta.shortBadge).slice(0, 5)}
-      </span>
-    </div>
+      <MaterialCommunityIcons
+        name={palette.iconName}
+        size={dimensions.icon}
+        color={palette.textHex}
+      />
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.badgeText,
+          { color: palette.textHex, fontSize: dimensions.font },
+        ]}
+      >
+        {(extension || palette.shortBadge).toUpperCase().slice(0, 5)}
+      </Text>
+    </View>
   );
 };
 
+const styles = StyleSheet.create({
+  container: {
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontWeight: '800',
+    letterSpacing: 0.2,
+    marginTop: 1,
+  },
+});
