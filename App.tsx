@@ -10,13 +10,19 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { FileCategory, UniversalFileItem } from './src/core/file-types';
 import { SAMPLE_WORKSPACE_FILES } from './src/core/sample-files';
 import { parsePickedMobileAsset } from './src/core/native-parser';
+import {
+  CONVERTIBLE_TARGETS,
+  ConvertibleTargetFormat,
+  convertUniversalFile,
+} from './src/core/format-converter';
 import { DARK_SLATE_THEME, DAYLIGHT_PAPER_THEME } from './src/theme/theme';
 import { FormatEmblem } from './src/components/icons/FormatEmblem';
 import { PreloaderSplash } from './src/components/layout/PreloaderSplash';
@@ -24,9 +30,15 @@ import { BottomTabBar, NavTabId } from './src/components/layout/BottomTabBar';
 import { UniversalViewerStage } from './src/components/engines/UniversalViewerStage';
 
 export default function App() {
+  const { width: windowWidth } = useWindowDimensions();
+  const isTabletOrDesktop = windowWidth >= 768;
+
   const [files, setFiles] = useState<UniversalFileItem[]>(SAMPLE_WORKSPACE_FILES);
   const [activeTab, setActiveTab] = useState<NavTabId>('home');
   const [activeFile, setActiveFile] = useState<UniversalFileItem>(SAMPLE_WORKSPACE_FILES[0]);
+  const [converterSourceFile, setConverterSourceFile] = useState<UniversalFileItem>(
+    SAMPLE_WORKSPACE_FILES[0]
+  );
   const [categoryFilter, setCategoryFilter] = useState<FileCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isDark, setIsDark] = useState(true);
@@ -41,14 +53,14 @@ export default function App() {
     setToastMsg(msg);
     setTimeout(() => {
       setToastMsg((prev) => (prev === msg ? null : prev));
-    }, 2600);
+    }, 2800);
   };
 
   const animateScreenTransition = () => {
     fadeSlideAnim.setValue(0);
     Animated.timing(fadeSlideAnim, {
       toValue: 1,
-      duration: 210,
+      duration: 200,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
@@ -61,6 +73,7 @@ export default function App() {
 
   const openFileInViewer = (item: UniversalFileItem) => {
     setActiveFile(item);
+    setConverterSourceFile(item);
     setActiveTab('viewer');
     animateScreenTransition();
   };
@@ -93,50 +106,17 @@ export default function App() {
     }
   };
 
-  const handleConvertActiveToPdf = (sourceFile: UniversalFileItem) => {
-    const newPdf: UniversalFileItem = {
-      id: `pdf-exp-${Date.now()}`,
-      name: `${sourceFile.name.replace(/\.[^.]+$/, '')}_Exported.pdf`,
-      extension: 'PDF',
-      category: 'pdf',
-      sizeFormatted: sourceFile.sizeFormatted,
-      sizeBytes: sourceFile.sizeBytes,
-      updatedAt: 'Just now',
-      source: 'Local Storage',
-      starred: true,
-      openLatencyMs: 32,
-      subtitle: `Converted from ${sourceFile.extension} • ISO PDF/A-2b`,
-      pdfData: {
-        docId: `EXP-${Math.floor(10000 + Math.random() * 90000)}`,
-        pageCount: 1,
-        isSigned: true,
-        signerName: 'Folio On-Device PDF/A Engine',
-        signatureHash: '8e31c4a9b02d...5f19e84a',
-        pages: [
-          {
-            pageNumber: 1,
-            title: `ARCHIVAL PDF EXPORT — ${sourceFile.name.toUpperCase()}`,
-            keyTerms: [
-              { label: 'Source File', value: sourceFile.name },
-              { label: 'Source Format', value: sourceFile.extension },
-              { label: 'Conversion Latency', value: '32 ms (Zero-Server)' },
-              { label: 'Archival Standard', value: 'ISO 19005-2 (PDF/A-2b)' },
-            ],
-            clauses: [
-              {
-                heading: '1. Deterministic On-Device Conversion',
-                text: `Generated directly from ${sourceFile.name} (${sourceFile.sizeFormatted}) inside Folio Mobile. `,
-                highlighted:
-                  'All typography metrics, spreadsheet tables, and vector layers are preserved.',
-              },
-            ],
-          },
-        ],
-      },
-    };
-    setFiles((prev) => [newPdf, ...prev]);
-    openFileInViewer(newPdf);
-    showToast(`Converted to ${newPdf.name} in 32ms`);
+  // Bidirectional Format Conversion (PDF <-> DOCX <-> PPTX <-> XLSX)
+  const handleConvertFormat = (
+    sourceFile: UniversalFileItem,
+    targetFormat: ConvertibleTargetFormat
+  ) => {
+    const convertedItem = convertUniversalFile(sourceFile, targetFormat);
+    setFiles((prev) => [convertedItem, ...prev]);
+    openFileInViewer(convertedItem);
+    showToast(
+      `Converted ${sourceFile.extension} → ${convertedItem.extension} (${convertedItem.openLatencyMs}ms)`
+    );
   };
 
   const handleMountCanvaUrl = () => {
@@ -152,7 +132,7 @@ export default function App() {
       updatedAt: 'Just now',
       source: 'Canva Connect',
       starred: true,
-      openLatencyMs: 47,
+      openLatencyMs: 44,
       subtitle: 'Synced via Canva Connect • 4 Vector Layers',
       canvaData: {
         artboardTitle: `Synced Canva Artboard (${clean})`,
@@ -201,7 +181,7 @@ export default function App() {
     setFiles((prev) => [newCanva, ...prev]);
     setCanvaUrlInput('');
     openFileInViewer(newCanva);
-    showToast('Mounted Canva Artboard in 47ms');
+    showToast('Mounted Canva Artboard in 44ms');
   };
 
   if (showPreloader) {
@@ -230,65 +210,126 @@ export default function App() {
           file={activeFile}
           theme={theme}
           onBack={() => switchTab('home')}
-          onConvertToPdf={handleConvertActiveToPdf}
+          onConvertFormat={handleConvertFormat}
           onShowToast={showToast}
         />
       );
     }
 
+    // =========================================================================
+    // TAB 1: SPACIOUS, CLEAN HOME WORKSPACE
+    // =========================================================================
     if (activeTab === 'home') {
       return (
         <View style={styles.sectionStack}>
-          {/* Top Brand & Action Header */}
+          {/* 1. Spacious Top Header Bar */}
           <View style={styles.rowBetween}>
             <View>
               <View style={styles.rowCenter}>
                 <View style={styles.liveDot} />
-                <Text style={styles.brandKicker}>UNIVERSAL FILE ENGINE</Text>
+                <Text style={styles.brandKicker}>FOLIO UNIVERSAL SUITE</Text>
               </View>
               <Text style={[styles.screenTitle, { color: theme.text }]}>
-                Folio Workspace
+                Workspace
               </Text>
             </View>
 
             <View style={styles.rowCenter}>
               <TouchableOpacity
                 onPress={() => setShowPreloader(true)}
+                activeOpacity={0.75}
                 style={[
                   styles.iconCircleBtn,
                   { backgroundColor: theme.card, borderColor: theme.border },
                 ]}
               >
-                <Feather name="refresh-cw" size={15} color="#38BDF8" />
+                <Feather name="refresh-cw" size={16} color="#38BDF8" />
               </TouchableOpacity>
+
               <TouchableOpacity
                 onPress={() => setIsDark((d) => !d)}
+                activeOpacity={0.75}
                 style={[
                   styles.iconCircleBtn,
                   {
                     backgroundColor: theme.card,
                     borderColor: theme.border,
-                    marginLeft: 8,
+                    marginLeft: 10,
                   },
                 ]}
               >
                 <Feather
                   name={isDark ? 'sun' : 'moon'}
-                  size={15}
+                  size={16}
                   color={isDark ? '#FBBF24' : '#334155'}
                 />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handlePickNativeFile}
-                style={[styles.openFileBtn, styles.rowCenter, { marginLeft: 8 }]}
-              >
-                <Feather name="upload" size={13} color="#FFFFFF" />
-                <Text style={styles.openFileBtnText}>Open File</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* Omnibox Search Bar */}
+          {/* 2. Hero Action Card: Open Any File + CamScanner & Converter */}
+          <View
+            style={[
+              styles.heroCard,
+              {
+                backgroundColor: isDark ? '#111A2E' : '#EFF6FF',
+                borderColor: isDark ? '#1E3A8A' : '#BFDBFE',
+              },
+            ]}
+          >
+            <View style={styles.rowBetween}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <View style={styles.heroBadge}>
+                  <MaterialCommunityIcons
+                    name="lightning-bolt"
+                    size={13}
+                    color="#38BDF8"
+                  />
+                  <Text style={styles.heroBadgeText}>
+                    ZERO-LAG STREAM • CAMSCANNER HD
+                  </Text>
+                </View>
+                <Text style={[styles.heroTitle, { color: theme.text }]}>
+                  Open & Convert Any File Instantly
+                </Text>
+                <Text style={[styles.heroSubtitle, { color: theme.subtext }]}>
+                  Word, Excel, PowerPoint, CamScanner PDF, Canva & Archives — with 1-tap format conversion.
+                </Text>
+              </View>
+            </View>
+
+            <View style={[styles.heroActionsRow, { marginTop: 18 }]}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handlePickNativeFile}
+                style={styles.heroPrimaryBtn}
+              >
+                <Feather name="upload" size={16} color="#FFFFFF" />
+                <Text style={styles.heroPrimaryBtnText}>
+                  Open File from Phone
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => switchTab('tools')}
+                style={[
+                  styles.heroSecondaryBtn,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Feather name="repeat" size={15} color="#3B82F6" />
+                <Text style={[styles.heroSecondaryBtnText, { color: theme.text }]}>
+                  Converter
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* 3. Clean Omnibox Search Bar */}
           <View
             style={[
               styles.searchBar,
@@ -297,9 +338,9 @@ export default function App() {
           >
             <Feather
               name="search"
-              size={16}
+              size={17}
               color="#3B82F6"
-              style={{ marginRight: 8 }}
+              style={{ marginRight: 10 }}
             />
             <TextInput
               value={searchQuery}
@@ -309,37 +350,71 @@ export default function App() {
                   setActiveTab('files');
                 }
               }}
-              placeholder="Search DOCX, XLSX, PDF, PPTX, Canva, ZIP..."
+              placeholder="Search Word, PDF Scan, Excel, PPTX, Canva..."
               placeholderTextColor={theme.subtext}
               style={[styles.searchInput, { color: theme.text }]}
             />
             <View style={styles.formatCountBadge}>
-              <Text style={styles.formatCountText}>50+ Formats</Text>
+              <Text style={styles.formatCountText}>50+ Types</Text>
             </View>
           </View>
 
-          {/* 6-Format Quick Engine Grid */}
+          {/* 4. Smooth Horizontal Format Engine Carousel (Never Cramped) */}
           <View>
-            <View style={[styles.rowBetween, { marginBottom: 8 }]}>
+            <View style={[styles.rowBetween, { marginBottom: 12 }]}>
               <Text style={[styles.sectionLabel, { color: theme.subtext }]}>
-                DEDICATED FORMAT ENGINES
+                FORMAT ENGINES
               </Text>
               <TouchableOpacity onPress={() => switchTab('files')}>
-                <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '700' }}>
-                  View All ({files.length})
+                <Text style={{ color: '#3B82F6', fontSize: 13, fontWeight: '700' }}>
+                  See All ({files.length})
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.engineGrid}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.horizontalFormatScroll}
+            >
               {(
                 [
-                  { cat: 'word', title: 'MS Word', sub: '.docx / .rtf', id: 'doc-word-q4' },
-                  { cat: 'excel', title: 'MS Excel', sub: '.xlsx / .csv', id: 'doc-excel-arr' },
-                  { cat: 'pdf', title: 'PDF Pro', sub: '.pdf / e-Sign', id: 'doc-pdf-termsheet' },
-                  { cat: 'pptx', title: 'Slides', sub: '.pptx / .key', id: 'doc-pptx-keynote' },
-                  { cat: 'canva', title: 'Canva', sub: 'Artboards', id: 'doc-canva-brand' },
-                  { cat: 'archive', title: 'ZIP / Code', sub: '.zip / .json', id: 'doc-zip-bundle' },
+                  {
+                    cat: 'pdf',
+                    title: 'PDF Scanner',
+                    sub: 'CamScanner HD',
+                    id: 'doc-pdf-termsheet',
+                  },
+                  {
+                    cat: 'word',
+                    title: 'MS Word',
+                    sub: '.docx / Reflow',
+                    id: 'doc-word-q4',
+                  },
+                  {
+                    cat: 'excel',
+                    title: 'MS Excel',
+                    sub: '.xlsx / Formulas',
+                    id: 'doc-excel-arr',
+                  },
+                  {
+                    cat: 'pptx',
+                    title: 'PowerPoint',
+                    sub: '16:9 Slides',
+                    id: 'doc-pptx-keynote',
+                  },
+                  {
+                    cat: 'canva',
+                    title: 'Canva Studio',
+                    sub: 'Vector Layers',
+                    id: 'doc-canva-brand',
+                  },
+                  {
+                    cat: 'archive',
+                    title: 'ZIP & Code',
+                    sub: 'Archive Stream',
+                    id: 'doc-zip-bundle',
+                  },
                 ] as const
               ).map((item) => {
                 const target =
@@ -349,107 +424,153 @@ export default function App() {
                 return (
                   <TouchableOpacity
                     key={item.cat}
+                    activeOpacity={0.8}
                     onPress={() => openFileInViewer(target)}
                     style={[
-                      styles.engineGridCard,
+                      styles.formatCarouselCard,
                       { backgroundColor: theme.card, borderColor: theme.border },
                     ]}
                   >
-                    <FormatEmblem category={item.cat} size="sm" />
+                    <FormatEmblem category={item.cat} size="md" />
                     <Text
                       style={{
                         color: theme.text,
-                        fontWeight: '700',
-                        fontSize: 13,
-                        marginTop: 8,
+                        fontWeight: '800',
+                        fontSize: 14,
+                        marginTop: 12,
                       }}
                     >
                       {item.title}
                     </Text>
-                    <Text style={{ color: theme.subtext, fontSize: 11, marginTop: 1 }}>
+                    <Text
+                      style={{
+                        color: theme.subtext,
+                        fontSize: 11.5,
+                        marginTop: 3,
+                      }}
+                    >
                       {item.sub}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </ScrollView>
           </View>
 
-          {/* Native Device File Picker Banner */}
-          <TouchableOpacity
-            onPress={handlePickNativeFile}
-            style={styles.uploadBanner}
-          >
-            <View style={styles.uploadIconBox}>
-              <Feather name="file-plus" size={20} color="#FFFFFF" />
-            </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
-                Open Any File From Your Phone
-              </Text>
-              <Text style={{ color: theme.subtext, fontSize: 11, marginTop: 2 }}>
-                Real .docx, .xlsx, .csv, .pdf, .pptx, .svg, .canva, .zip & binary streams
-              </Text>
-            </View>
-            <Feather name="arrow-up-right" size={18} color="#3B82F6" />
-          </TouchableOpacity>
-
-          {/* Recent Instant-Open Files List */}
+          {/* 5. Recent Documents with 1-Tap Quick Convert Action */}
           <View>
-            <View style={[styles.rowBetween, { marginBottom: 8 }]}>
+            <View style={[styles.rowBetween, { marginBottom: 12 }]}>
               <Text style={[styles.sectionLabel, { color: theme.subtext }]}>
-                RECENT INSTANT-STREAM FILES
+                RECENT DOCUMENTS
               </Text>
-              <Text style={{ color: '#34D399', fontSize: 11, fontWeight: '700' }}>
-                Avg &lt; 65ms
+              <Text style={{ color: '#10B981', fontSize: 11.5, fontWeight: '700' }}>
+                ● Instant Stream Ready
               </Text>
             </View>
 
-            {files.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                onPress={() => openFileInViewer(item)}
-                style={[
-                  styles.fileRowCard,
-                  { backgroundColor: theme.card, borderColor: theme.border },
-                ]}
-              >
-                <FormatEmblem category={item.category} extension={item.extension} size="md" />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.fileTitle, { color: theme.text }]}
+            <View
+              style={
+                isTabletOrDesktop ? styles.responsiveTwoColGrid : styles.singleColList
+              }
+            >
+              {files.map((item) => {
+                const nextQuickTarget: ConvertibleTargetFormat =
+                  item.category === 'pdf'
+                    ? 'word'
+                    : item.category === 'word'
+                    ? 'pdf'
+                    : item.category === 'pptx'
+                    ? 'pdf'
+                    : 'pdf';
+                const quickLabel =
+                  item.category === 'pdf'
+                    ? '→ DOCX'
+                    : item.category === 'word'
+                    ? '→ PDF'
+                    : '→ PDF';
+
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    activeOpacity={0.8}
+                    onPress={() => openFileInViewer(item)}
+                    style={[
+                      styles.fileCard,
+                      isTabletOrDesktop && styles.fileCardTabletWidth,
+                      { backgroundColor: theme.card, borderColor: theme.border },
+                    ]}
                   >
-                    {item.name}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={{ color: theme.subtext, fontSize: 11, marginTop: 2 }}
-                  >
-                    {item.subtitle}
-                  </Text>
-                  <Text style={{ color: '#34D399', fontSize: 10, marginTop: 3 }}>
-                    {item.source} • Hydrated in {item.openLatencyMs}ms
-                  </Text>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={{ color: theme.subtext, fontSize: 11, fontWeight: '600' }}>
-                    {item.sizeFormatted}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+                    <FormatEmblem
+                      category={item.category}
+                      extension={item.extension}
+                      size="md"
+                    />
+                    <View style={{ flex: 1, marginLeft: 14, marginRight: 8 }}>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.fileTitle, { color: theme.text }]}
+                      >
+                        {item.name}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          color: theme.subtext,
+                          fontSize: 12,
+                          marginTop: 3,
+                        }}
+                      >
+                        {item.subtitle}
+                      </Text>
+                      <View style={[styles.rowCenter, { marginTop: 6 }]}>
+                        <Text
+                          style={{
+                            color: '#10B981',
+                            fontSize: 11,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {item.openLatencyMs}ms
+                        </Text>
+                        <Text style={{ color: theme.subtext, fontSize: 11 }}>
+                          {' '}
+                          • {item.sizeFormatted}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Quick 1-Tap Convert Pill on every File Card */}
+                    <TouchableOpacity
+                      onPress={() => handleConvertFormat(item, nextQuickTarget)}
+                      style={[
+                        styles.quickConvertPill,
+                        {
+                          backgroundColor: theme.cardAlt,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    >
+                      <Feather name="repeat" size={11} color="#38BDF8" />
+                      <Text style={styles.quickConvertPillText}>{quickLabel}</Text>
+                    </TouchableOpacity>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
         </View>
       );
     }
 
+    // =========================================================================
+    // TAB 2: UNIVERSAL FILE BROWSER
+    // =========================================================================
     if (activeTab === 'files') {
       const pills: { id: FileCategory | 'all'; label: string }[] = [
         { id: 'all', label: `All (${files.length})` },
+        { id: 'pdf', label: 'PDF Scans' },
         { id: 'word', label: 'Word' },
         { id: 'excel', label: 'Excel' },
-        { id: 'pdf', label: 'PDF' },
         { id: 'pptx', label: 'Slides' },
         { id: 'canva', label: 'Canva' },
         { id: 'archive', label: 'ZIP' },
@@ -460,18 +581,18 @@ export default function App() {
           <View style={styles.rowBetween}>
             <View>
               <Text style={[styles.screenTitle, { color: theme.text }]}>
-                Universal File Browser
+                Universal Files
               </Text>
-              <Text style={{ color: theme.subtext, fontSize: 12 }}>
-                Filter by format or pick any file from device storage
+              <Text style={{ color: theme.subtext, fontSize: 13, marginTop: 2 }}>
+                Browse, search, or convert any document on your device
               </Text>
             </View>
             <TouchableOpacity
               onPress={handlePickNativeFile}
-              style={[styles.openFileBtn, styles.rowCenter]}
+              style={[styles.primaryBtnSmall, styles.rowCenter]}
             >
-              <Feather name="plus" size={14} color="#FFFFFF" />
-              <Text style={styles.openFileBtnText}>Add</Text>
+              <Feather name="plus" size={15} color="#FFFFFF" />
+              <Text style={styles.primaryBtnSmallText}>Import</Text>
             </TouchableOpacity>
           </View>
 
@@ -483,9 +604,9 @@ export default function App() {
           >
             <Feather
               name="search"
-              size={16}
+              size={17}
               color="#3B82F6"
-              style={{ marginRight: 8 }}
+              style={{ marginRight: 10 }}
             />
             <TextInput
               value={searchQuery}
@@ -515,7 +636,7 @@ export default function App() {
                     <Text
                       style={{
                         color: active ? '#FFFFFF' : theme.text,
-                        fontSize: 12,
+                        fontSize: 12.5,
                         fontWeight: '700',
                       }}
                     >
@@ -527,49 +648,254 @@ export default function App() {
             </View>
           </ScrollView>
 
-          {filteredFiles.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              onPress={() => openFileInViewer(item)}
-              style={[
-                styles.fileRowCard,
-                { backgroundColor: theme.card, borderColor: theme.border },
-              ]}
-            >
-              <FormatEmblem category={item.category} extension={item.extension} size="md" />
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text numberOfLines={1} style={[styles.fileTitle, { color: theme.text }]}>
-                  {item.name}
-                </Text>
+          <View
+            style={
+              isTabletOrDesktop ? styles.responsiveTwoColGrid : styles.singleColList
+            }
+          >
+            {filteredFiles.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => openFileInViewer(item)}
+                style={[
+                  styles.fileCard,
+                  isTabletOrDesktop && styles.fileCardTabletWidth,
+                  { backgroundColor: theme.card, borderColor: theme.border },
+                ]}
+              >
+                <FormatEmblem
+                  category={item.category}
+                  extension={item.extension}
+                  size="md"
+                />
+                <View style={{ flex: 1, marginLeft: 14 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.fileTitle, { color: theme.text }]}
+                  >
+                    {item.name}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={{ color: theme.subtext, fontSize: 12, marginTop: 3 }}
+                  >
+                    {item.subtitle}
+                  </Text>
+                </View>
                 <Text
-                  numberOfLines={1}
-                  style={{ color: theme.subtext, fontSize: 11, marginTop: 2 }}
+                  style={{
+                    color: theme.subtext,
+                    fontSize: 11.5,
+                    fontWeight: '600',
+                  }}
                 >
-                  {item.subtitle}
+                  {item.sizeFormatted}
                 </Text>
-              </View>
-              <Text style={{ color: theme.subtext, fontSize: 11 }}>{item.sizeFormatted}</Text>
-            </TouchableOpacity>
-          ))}
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
       );
     }
 
+    // =========================================================================
+    // TAB 4: UNIVERSAL FORMAT CONVERTER STUDIO & CAMSCANNER TOOLS
+    // =========================================================================
     if (activeTab === 'tools') {
       return (
         <View style={styles.sectionStack}>
           <View>
             <Text style={[styles.screenTitle, { color: theme.text }]}>
-              Document Power Tools
+              Converter & Scanner Studio
             </Text>
-            <Text style={{ color: theme.subtext, fontSize: 12 }}>
-              On-device PDF conversion, Canva artboard sync & SHA-256 signing
+            <Text style={{ color: theme.subtext, fontSize: 13, marginTop: 2 }}>
+              Convert between PDF, Word (.docx), PowerPoint (.pptx), and Excel (.xlsx) in &lt;35ms
             </Text>
           </View>
 
+          {/* Step 1: Select Source File for Conversion */}
           <View
             style={[
-              styles.card,
+              styles.studioCard,
+              { backgroundColor: theme.card, borderColor: theme.border },
+            ]}
+          >
+            <View style={[styles.rowBetween, { marginBottom: 12 }]}>
+              <Text style={[styles.sectionLabel, { color: '#38BDF8' }]}>
+                STEP 1 • SELECT SOURCE FILE
+              </Text>
+              <TouchableOpacity onPress={handlePickNativeFile}>
+                <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '700' }}>
+                  + Pick from Phone
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.rowCenter}>
+                {files.map((f) => {
+                  const isSelected = converterSourceFile.id === f.id;
+                  return (
+                    <TouchableOpacity
+                      key={f.id}
+                      onPress={() => setConverterSourceFile(f)}
+                      style={[
+                        styles.sourceSelectChip,
+                        {
+                          backgroundColor: isSelected
+                            ? 'rgba(37, 99, 235, 0.16)'
+                            : theme.cardAlt,
+                          borderColor: isSelected ? '#3B82F6' : theme.border,
+                        },
+                      ]}
+                    >
+                      <FormatEmblem
+                        category={f.category}
+                        extension={f.extension}
+                        size="sm"
+                      />
+                      <View style={{ marginLeft: 10, maxWidth: 150 }}>
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            color: theme.text,
+                            fontSize: 12.5,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {f.name}
+                        </Text>
+                        <Text style={{ color: theme.subtext, fontSize: 11 }}>
+                          {f.extension} • {f.sizeFormatted}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+
+          {/* Step 2: Choose Target Output Format (PDF / DOCX / PPTX / XLSX) */}
+          <View
+            style={[
+              styles.studioCard,
+              { backgroundColor: theme.card, borderColor: theme.border },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionLabel,
+                { color: '#10B981', marginBottom: 12 },
+              ]}
+            >
+              STEP 2 • TAP TARGET FORMAT TO CONVERT "{converterSourceFile.name}"
+            </Text>
+
+            <View style={styles.converterTargetGrid}>
+              {CONVERTIBLE_TARGETS.map((target) => (
+                <TouchableOpacity
+                  key={target.format}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    handleConvertFormat(converterSourceFile, target.format)
+                  }
+                  style={[
+                    styles.converterTargetCard,
+                    {
+                      backgroundColor: theme.cardAlt,
+                      borderColor: target.color,
+                    },
+                  ]}
+                >
+                  <View style={styles.rowBetween}>
+                    <FormatEmblem
+                      category={target.format}
+                      extension={target.ext}
+                      size="sm"
+                    />
+                    <View
+                      style={[
+                        styles.targetArrowBadge,
+                        { backgroundColor: target.bgTint },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: target.color,
+                          fontSize: 11,
+                          fontWeight: '800',
+                        }}
+                      >
+                        {converterSourceFile.extension} → {target.ext}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text
+                    style={{
+                      color: theme.text,
+                      fontSize: 14,
+                      fontWeight: '800',
+                      marginTop: 12,
+                    }}
+                  >
+                    Convert to {target.label}
+                  </Text>
+                  <Text
+                    style={{
+                      color: theme.subtext,
+                      fontSize: 11.5,
+                      marginTop: 3,
+                      lineHeight: 16,
+                    }}
+                  >
+                    {target.desc}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* CamScanner HD PDF Scanner Quick Launch */}
+          <TouchableOpacity
+            onPress={() => {
+              const pdfDoc = files.find((f) => f.category === 'pdf') || files[2];
+              openFileInViewer(pdfDoc);
+            }}
+            style={[
+              styles.studioCard,
+              styles.rowBetween,
+              {
+                backgroundColor: theme.card,
+                borderColor: 'rgba(16, 185, 129, 0.45)',
+              },
+            ]}
+          >
+            <View style={styles.rowCenterFlex}>
+              <View style={styles.scannerIconBox}>
+                <MaterialCommunityIcons
+                  name="line-scan"
+                  size={22}
+                  color="#10B981"
+                />
+              </View>
+              <View style={{ flex: 1, marginLeft: 14 }}>
+                <Text style={{ color: theme.text, fontWeight: '800', fontSize: 14 }}>
+                  CamScanner Pro HD View & OCR
+                </Text>
+                <Text style={{ color: theme.subtext, fontSize: 12, marginTop: 3 }}>
+                  Magic Color filter, auto-crop guides, OCR text extraction & SHA-256 e-Sign
+                </Text>
+              </View>
+            </View>
+            <Feather name="chevron-right" size={20} color="#10B981" />
+          </TouchableOpacity>
+
+          {/* Canva Connect URL Importer */}
+          <View
+            style={[
+              styles.studioCard,
               {
                 backgroundColor: theme.card,
                 borderColor: 'rgba(6, 182, 212, 0.45)',
@@ -582,7 +908,7 @@ export default function App() {
                 style={{
                   color: '#22D3EE',
                   fontWeight: '700',
-                  fontSize: 13,
+                  fontSize: 13.5,
                   marginLeft: 6,
                 }}
               >
@@ -592,7 +918,7 @@ export default function App() {
             <Text style={{ color: theme.subtext, fontSize: 12, marginTop: 4 }}>
               Paste a Canva design URL or campaign title to mount its vector layer tree:
             </Text>
-            <View style={[styles.rowCenter, { marginTop: 10 }]}>
+            <View style={[styles.rowCenter, { marginTop: 12 }]}>
               <TextInput
                 value={canvaUrlInput}
                 onChangeText={setCanvaUrlInput}
@@ -611,113 +937,86 @@ export default function App() {
               <TouchableOpacity
                 onPress={handleMountCanvaUrl}
                 style={[
-                  styles.openFileBtn,
-                  { marginLeft: 8, backgroundColor: '#00C4CC' },
+                  styles.primaryBtnSmall,
+                  { marginLeft: 10, backgroundColor: '#00C4CC' },
                 ]}
               >
-                <Text style={styles.openFileBtnText}>Mount</Text>
+                <Text style={styles.primaryBtnSmallText}>Mount</Text>
               </TouchableOpacity>
             </View>
           </View>
-
-          <TouchableOpacity
-            onPress={() => handleConvertActiveToPdf(activeFile)}
-            style={[
-              styles.card,
-              styles.rowBetween,
-              { backgroundColor: theme.card, borderColor: theme.border },
-            ]}
-          >
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
-                Convert Active File ({activeFile.extension}) to Archival PDF/A
-              </Text>
-              <Text style={{ color: theme.subtext, fontSize: 11, marginTop: 3 }}>
-                Generates an ISO 19005-2 PDF from "{activeFile.name}" in &lt;40ms
-              </Text>
-            </View>
-            <Feather name="arrow-right-circle" size={18} color="#60A5FA" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => {
-              const pdfDoc = files.find((f) => f.category === 'pdf') || files[2];
-              openFileInViewer(pdfDoc);
-            }}
-            style={[
-              styles.card,
-              styles.rowBetween,
-              { backgroundColor: theme.card, borderColor: theme.border },
-            ]}
-          >
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
-                Biometric SHA-256 PDF e-Signature Studio
-              </Text>
-              <Text style={{ color: theme.subtext, fontSize: 11, marginTop: 3 }}>
-                Cryptographically stamp and seal PDF contracts on mobile
-              </Text>
-            </View>
-            <Feather name="pen-tool" size={18} color="#FB7185" />
-          </TouchableOpacity>
         </View>
       );
     }
 
+    // =========================================================================
+    // TAB 5: CONNECTED CLOUD & DEVICE SOURCES
+    // =========================================================================
     return (
       <View style={styles.sectionStack}>
         <View>
           <Text style={[styles.screenTitle, { color: theme.text }]}>
-            Connected Storage & Cloud Mounts
+            Connected Storage
           </Text>
-          <Text style={{ color: theme.subtext, fontSize: 12 }}>
-            Zero-copy streaming across local device storage and cloud workspaces
+          <Text style={{ color: theme.subtext, fontSize: 13, marginTop: 2 }}>
+            Zero-copy streaming across local phone storage and cloud drives
           </Text>
         </View>
 
         {[
           {
-            name: 'Local Mobile Storage (Expo DocumentPicker)',
+            name: 'Local Mobile Storage (DocumentPicker)',
             desc: 'Direct OS file descriptor streaming • Offline Ready',
             status: 'Active',
+            color: '#10B981',
+            icon: 'smartphone' as const,
+          },
+          {
+            name: 'CamScanner HD & OCR Pipeline',
+            desc: 'Magic Color raster enhancement & instant PDF ↔ DOCX/PPTX/XLSX',
+            status: 'Ready',
             color: '#34D399',
+            icon: 'Aperture' as const,
           },
           {
             name: 'Canva Connect Workspace',
             desc: 'Vector artboards, SVG nodes & Brand Kit palettes synced',
             status: 'Connected',
             color: '#22D3EE',
+            icon: 'layers' as const,
           },
           {
             name: 'Microsoft OneDrive / Office 365',
             desc: 'Direct OpenXML (.docx, .xlsx, .pptx) streaming',
             status: 'Connected',
             color: '#60A5FA',
+            icon: 'cloud' as const,
           },
           {
             name: 'Google Drive & Workspace',
             desc: 'PDF contracts, Sheets & Slides instant hydration',
             status: 'Connected',
             color: '#FBBF24',
+            icon: 'hard-drive' as const,
           },
         ].map((src) => (
           <View
             key={src.name}
             style={[
-              styles.card,
+              styles.studioCard,
               styles.rowBetween,
               { backgroundColor: theme.card, borderColor: theme.border },
             ]}
           >
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 14 }}>
                 {src.name}
               </Text>
-              <Text style={{ color: theme.subtext, fontSize: 11, marginTop: 3 }}>
+              <Text style={{ color: theme.subtext, fontSize: 12, marginTop: 4 }}>
                 {src.desc}
               </Text>
             </View>
-            <Text style={{ color: src.color, fontSize: 11, fontWeight: '700' }}>
+            <Text style={{ color: src.color, fontSize: 12, fontWeight: '800' }}>
               ● {src.status}
             </Text>
           </View>
@@ -728,20 +1027,21 @@ export default function App() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.bg }]}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {toastMsg && (
         <View style={styles.toastBanner}>
-          <Feather name="check-circle" size={14} color="#FFFFFF" />
+          <Feather name="check-circle" size={15} color="#FFFFFF" />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
 
       <ScrollView
         style={styles.scrollViewport}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: isTabletOrDesktop ? 28 : 18 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <Animated.View
@@ -780,15 +1080,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 28,
-    maxWidth: 760,
+    paddingTop: 16,
+    paddingBottom: 36,
+    maxWidth: 960,
     width: '100%',
     alignSelf: 'center',
   },
   sectionStack: {
-    gap: 14,
+    gap: 20,
   },
   rowBetween: {
     flexDirection: 'row',
@@ -799,151 +1098,261 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  rowCenterFlex: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
   liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
     backgroundColor: '#10B981',
-    marginRight: 6,
+    marginRight: 7,
   },
   brandKicker: {
     color: '#3B82F6',
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '800',
-    letterSpacing: 0.8,
+    letterSpacing: 0.9,
   },
   screenTitle: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '800',
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
     marginTop: 2,
   },
   sectionLabel: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '800',
-    letterSpacing: 0.7,
+    letterSpacing: 0.8,
   },
   iconCircleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  openFileBtn: {
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 12,
-    gap: 5,
+  heroCard: {
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 20,
   },
-  openFileBtnText: {
+  heroBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 99,
+    marginBottom: 10,
+  },
+  heroBadgeText: {
+    color: '#38BDF8',
+    fontSize: 10,
+    fontWeight: '800',
+    marginLeft: 5,
+    letterSpacing: 0.5,
+  },
+  heroTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  heroSubtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 6,
+  },
+  heroActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  heroPrimaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2563EB',
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 15,
+    gap: 8,
+  },
+  heroPrimaryBtnText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  heroSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 15,
+    gap: 6,
+  },
+  heroSecondaryBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  primaryBtnSmall: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: 13,
+    gap: 6,
+  },
+  primaryBtnSmallText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
     fontWeight: '700',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 13.5,
     padding: 0,
   },
   formatCountBadge: {
-    backgroundColor: 'rgba(59, 130, 246, 0.16)',
+    backgroundColor: 'rgba(59, 130, 246, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  formatCountText: {
+    color: '#60A5FA',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  horizontalFormatScroll: {
+    paddingRight: 8,
+    gap: 12,
+  },
+  formatCarouselCard: {
+    width: 138,
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 16,
+  },
+  singleColList: {
+    gap: 12,
+  },
+  responsiveTwoColGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  },
+  fileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 16,
+  },
+  fileCardTabletWidth: {
+    width: '48.8%',
+  },
+  fileTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  quickConvertPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 11,
+    gap: 4,
+  },
+  quickConvertPillText: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  filterPillBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 14,
+    marginRight: 8,
+  },
+  studioCard: {
+    borderWidth: 1,
+    borderRadius: 22,
+    padding: 18,
+  },
+  sourceSelectChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderRadius: 16,
+    padding: 12,
+    marginRight: 10,
+  },
+  converterTargetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  },
+  converterTargetCard: {
+    width: '48.5%',
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 14,
+  },
+  targetArrowBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
   },
-  formatCountText: {
-    color: '#60A5FA',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  engineGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 10,
-  },
-  engineGridCard: {
-    width: '31.5%',
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 12,
-  },
-  uploadBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#3B82F6',
-    backgroundColor: 'rgba(37, 99, 235, 0.10)',
-    borderRadius: 16,
-    padding: 14,
-  },
-  uploadIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#2563EB',
+  scannerIconBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fileRowCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 12,
-    marginBottom: 8,
-  },
-  fileTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  filterPillBtn: {
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
-    marginRight: 8,
-  },
-  card: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-  },
   textInputField: {
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 12,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 13,
   },
   toastBanner: {
     position: 'absolute',
-    top: 48,
+    top: 52,
     alignSelf: 'center',
     zIndex: 99,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     backgroundColor: '#2563EB',
-    paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     borderRadius: 99,
   },
   toastText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
 });
