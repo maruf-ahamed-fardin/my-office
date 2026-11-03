@@ -8,3 +8,4 @@ declare module 'pako' {
     options?: { level?: number; raw?: boolean }
   ): Uint8Array;
 }
+
