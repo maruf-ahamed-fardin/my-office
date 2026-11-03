@@ -9,10 +9,12 @@ import {
   View,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { WebView } from 'react-native-webview';
 import { UniversalFileItem } from '../../core/file-types';
 import {
   CONVERTIBLE_TARGETS,
   ConvertibleTargetFormat,
+  exportAndShareConvertedFile,
 } from '../../core/format-converter';
 import { AppThemeColors } from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
@@ -129,6 +131,9 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   // PDF CamScanner state
   const [activePdfPage, setActivePdfPage] = useState(0);
   const [scanFilter, setScanFilter] = useState<CamScannerFilterMode>('magic');
+  const [pdfZoom, setPdfZoom] = useState(1);
+  const [pdfViewMode, setPdfViewMode] = useState<'camscanner' | 'native'>('camscanner');
+  const [isExporting, setIsExporting] = useState(false);
   const [pdfHighlightOn, setPdfHighlightOn] = useState(true);
   const [pdfCustomSigned, setPdfCustomSigned] = useState(false);
   const [pdfSignerName, setPdfSignerName] = useState('Fardin • Principal Executive');
@@ -189,6 +194,32 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               </View>
             </View>
           </View>
+
+          <TouchableOpacity
+            onPress={async () => {
+              if (isExporting) return;
+              setIsExporting(true);
+              onShowToast(`Preparing ${file.extension} export...`);
+              const target = (
+                ['pdf', 'word', 'pptx', 'excel'].includes(file.category)
+                  ? file.category
+                  : 'pdf'
+              ) as ConvertibleTargetFormat;
+              const res = await exportAndShareConvertedFile(file, target);
+              setIsExporting(false);
+              onShowToast(res.message);
+            }}
+            activeOpacity={0.8}
+            style={[
+              styles.shareHeaderBtn,
+              { backgroundColor: isExporting ? '#64748B' : '#2563EB' },
+            ]}
+          >
+            <Feather name="share-2" size={13} color="#FFFFFF" />
+            <Text style={styles.shareHeaderBtnText}>
+              {isExporting ? 'Saving...' : 'Export'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* Instant Bidirectional Format Converter Strip */}
@@ -443,39 +474,115 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               file.pdfData.pages[activePdfPage] || file.pdfData.pages[0];
             return (
               <View style={styles.camScannerStageOuter}>
-                {/* Top CamScanner Status Strip */}
-                <View style={[styles.rowBetween, { marginBottom: 12 }]}>
+                {/* Top CamScanner Status & Zoom Strip */}
+                <View style={[styles.rowBetween, { marginBottom: 10 }]}>
                   <View style={styles.scanBadgePill}>
                     <View style={styles.scanGreenDot} />
                     <Text style={styles.scanBadgeText}>
                       {activeScanStyle.badgeLabel}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => setPdfHighlightOn((v) => !v)}
-                    style={styles.highlightToggleBtn}
-                  >
-                    <Text style={{ color: '#FDE047', fontSize: 11, fontWeight: '700' }}>
-                      {pdfHighlightOn ? '★ Highlights ON' : '☆ Highlights OFF'}
-                    </Text>
-                  </TouchableOpacity>
+
+                  <View style={styles.rowCenter}>
+                    {file.rawUri && (
+                      <View style={[styles.viewModeToggleRow, { marginRight: 8 }]}>
+                        <TouchableOpacity
+                          onPress={() => setPdfViewMode('camscanner')}
+                          style={[
+                            styles.viewModeBtn,
+                            pdfViewMode === 'camscanner' && styles.viewModeBtnActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.viewModeText,
+                              pdfViewMode === 'camscanner' && styles.viewModeTextActive,
+                            ]}
+                          >
+                            HD Scan
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => setPdfViewMode('native')}
+                          style={[
+                            styles.viewModeBtn,
+                            pdfViewMode === 'native' && styles.viewModeBtnActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.viewModeText,
+                              pdfViewMode === 'native' && styles.viewModeTextActive,
+                            ]}
+                          >
+                            Vector
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+
+                    <View style={styles.rowCenter}>
+                      {[0.85, 1, 1.15].map((z) => (
+                        <TouchableOpacity
+                          key={z}
+                          onPress={() => setPdfZoom(z)}
+                          style={[
+                            styles.zoomPill,
+                            {
+                              backgroundColor:
+                                pdfZoom === z ? '#10B981' : 'rgba(255, 255, 255, 0.08)',
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              color: pdfZoom === z ? '#FFFFFF' : '#94A3B8',
+                              fontSize: 10,
+                              fontWeight: '700',
+                            }}
+                          >
+                            {Math.round(z * 100)}%
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    <TouchableOpacity
+                      onPress={() => setPdfHighlightOn((v) => !v)}
+                      style={[styles.highlightToggleBtn, { marginLeft: 8 }]}
+                    >
+                      <Text style={{ color: '#FDE047', fontSize: 11, fontWeight: '700' }}>
+                        {pdfHighlightOn ? '★ ON' : '☆ OFF'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
-                {/* Scanned Document Sheet with Corner Crop Brackets */}
-                <View
-                  style={[
-                    styles.scannedPaperSheet,
-                    {
-                      backgroundColor: activeScanStyle.paperBg,
-                      borderColor: activeScanStyle.paperBorder,
-                    },
-                  ]}
-                >
-                  {/* CamScanner Green Corner Crop Guides */}
-                  <View style={[styles.cropCorner, styles.cropTopLeft]} />
-                  <View style={[styles.cropCorner, styles.cropTopRight]} />
-                  <View style={[styles.cropCorner, styles.cropBottomLeft]} />
-                  <View style={[styles.cropCorner, styles.cropBottomRight]} />
+                {pdfViewMode === 'native' && file.rawUri ? (
+                  <View style={styles.nativePdfContainer}>
+                    <WebView
+                      source={{ uri: file.rawUri }}
+                      style={{ flex: 1, backgroundColor: '#0F172A' }}
+                      startInLoadingState
+                    />
+                  </View>
+                ) : (
+                  /* Scanned Document Sheet with Corner Crop Brackets */
+                  <View
+                    style={[
+                      styles.scannedPaperSheet,
+                      {
+                        backgroundColor: activeScanStyle.paperBg,
+                        borderColor: activeScanStyle.paperBorder,
+                        transform: [{ scale: pdfZoom }],
+                      },
+                    ]}
+                  >
+                    {/* CamScanner Green Corner Crop Guides */}
+                    <View style={[styles.cropCorner, styles.cropTopLeft]} />
+                    <View style={[styles.cropCorner, styles.cropTopRight]} />
+                    <View style={[styles.cropCorner, styles.cropBottomLeft]} />
+                    <View style={[styles.cropCorner, styles.cropBottomRight]} />
 
                   {/* Document Running Header */}
                   <View
@@ -649,6 +756,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     </View>
                   )}
                 </View>
+              )}
 
                 {/* CamScanner Page Thumbnail Filmstrip Scrubber */}
                 <View style={{ marginTop: 14 }}>
@@ -2113,5 +2221,55 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
     lineHeight: 18,
+  },
+  shareHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+  },
+  shareHeaderBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 5,
+  },
+  viewModeToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 8,
+    padding: 2,
+  },
+  viewModeBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  viewModeBtnActive: {
+    backgroundColor: '#10B981',
+  },
+  viewModeText: {
+    color: '#94A3B8',
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  viewModeTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  zoomPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    marginLeft: 4,
+  },
+  nativePdfContainer: {
+    height: 520,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#334155',
   },
 });

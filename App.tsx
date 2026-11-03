@@ -22,6 +22,7 @@ import {
   CONVERTIBLE_TARGETS,
   ConvertibleTargetFormat,
   convertUniversalFile,
+  exportAndShareConvertedFile,
 } from './src/core/format-converter';
 import { DARK_SLATE_THEME, DAYLIGHT_PAPER_THEME } from './src/theme/theme';
 import { FormatEmblem } from './src/components/icons/FormatEmblem';
@@ -852,6 +853,64 @@ export default function App() {
                   >
                     {target.desc}
                   </Text>
+
+                  <View style={[styles.rowBetween, { marginTop: 12 }]}>
+                    <TouchableOpacity
+                      onPress={() =>
+                        handleConvertFormat(converterSourceFile, target.format)
+                      }
+                      style={[
+                        styles.targetActionBtn,
+                        {
+                          backgroundColor: target.bgTint,
+                          borderColor: target.color,
+                        },
+                      ]}
+                    >
+                      <Feather name="eye" size={12} color={target.color} />
+                      <Text
+                        style={[
+                          styles.targetActionText,
+                          { color: target.color },
+                        ]}
+                      >
+                        Convert & Open
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={async () => {
+                        showToast(`Exporting ${target.ext}...`);
+                        const converted = convertUniversalFile(
+                          converterSourceFile,
+                          target.format
+                        );
+                        setFiles((prev) => [converted, ...prev]);
+                        const res = await exportAndShareConvertedFile(
+                          converted,
+                          target.format
+                        );
+                        showToast(res.message);
+                      }}
+                      style={[
+                        styles.targetActionBtn,
+                        {
+                          backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    >
+                      <Feather name="share-2" size={12} color="#FFFFFF" />
+                      <Text
+                        style={[
+                          styles.targetActionText,
+                          { color: theme.text },
+                        ]}
+                      >
+                        Share
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </TouchableOpacity>
               ))}
             </View>
@@ -1354,5 +1413,18 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '700',
+  },
+  targetActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  targetActionText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    marginLeft: 4,
   },
 });
