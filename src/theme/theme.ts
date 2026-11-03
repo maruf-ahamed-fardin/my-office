@@ -144,3 +144,4 @@ export const NATIVE_FORMAT_PALETTE: Record<FileCategory, NativeFormatPalette> = 
     iconName: 'hexadecimal',
   },
 };
+
