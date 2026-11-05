@@ -51,7 +51,7 @@ export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#09090B" />
+      <StatusBar barStyle="light-content" />
 
       <View style={styles.topRow}>
         <Text style={styles.monoMeta}>FOLIO // DOCUMENT ENGINE</Text>

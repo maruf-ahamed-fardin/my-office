@@ -163,7 +163,7 @@ export default function App() {
       sizeFormatted: '9.20 MB',
       sizeBytes: 9646899,
       updatedAt: 'Just now',
-      source: 'Vector URI',
+      source: 'Canva Connect',
       starred: true,
       openLatencyMs: 38,
       subtitle: 'Mounted vector artboard • 4 layers',
@@ -1059,10 +1059,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.bg }]}>
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={theme.bg}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       {/* Persistent Architectural Top Navigation Bar */}
       <View
