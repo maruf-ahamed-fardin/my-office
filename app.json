@@ -4,14 +4,42 @@
     "slug": "folio-universal-office",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.folio.universaloffice"
     },
     "android": {
-      "package": "com.folio.universaloffice"
+      "package": "com.folio.universaloffice",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B1120"
+      }
     },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useLegacyPackaging": true,
+            "enableBundleCompression": true,
+            "gifEnabled": false,
+            "webpAnimated": false,
+            "buildArchs": ["arm64-v8a"],
+            "packagingOptions": {
+              "exclude": [
+                "**/x86/**",
+                "**/x86_64/**",
+                "**/armeabi-v7a/**"
+              ]
+            }
+          }
+        }
+      ]
+    ],
     "web": {
       "bundler": "metro"
     },
