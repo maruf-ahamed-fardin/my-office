@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Easing,
@@ -9,78 +9,38 @@ import {
   Text,
   View,
 } from 'react-native';
+import { MONO_FONT } from '../../theme/theme';
 
 interface PreloaderSplashProps {
   visible: boolean;
   onComplete: () => void;
 }
 
-const ENGINE_PILLS = [
-  { label: 'DOCX', color: '#60A5FA', bg: 'rgba(43, 87, 154, 0.28)' },
-  { label: 'XLSX', color: '#34D399', bg: 'rgba(33, 115, 70, 0.28)' },
-  { label: 'PDF', color: '#FB7185', bg: 'rgba(229, 37, 42, 0.28)' },
-  { label: 'PPTX', color: '#FB923C', bg: 'rgba(210, 71, 38, 0.28)' },
-  { label: 'CANVA', color: '#22D3EE', bg: 'rgba(0, 196, 204, 0.28)' },
-  { label: 'ZIP/HEX', color: '#FBBF24', bg: 'rgba(217, 119, 6, 0.28)' },
-];
-
 export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
   visible,
   onComplete,
 }) => {
-  const [stepLabel, setStepLabel] = useState('Mounting zero-copy mmap descriptors...');
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const progressAnim = useRef(new Animated.Value(0.15)).current;
+  const progressAnim = useRef(new Animated.Value(0.1)).current;
 
   useEffect(() => {
     if (!visible) return;
-    setStepLabel('Mounting zero-copy mmap descriptors...');
-    progressAnim.setValue(0.15);
-
-    const pulseLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(scaleAnim, {
-          toValue: 1.07,
-          duration: 520,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(scaleAnim, {
-          toValue: 1,
-          duration: 520,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    pulseLoop.start();
+    progressAnim.setValue(0.1);
 
     Animated.timing(progressAnim, {
       toValue: 1,
-      duration: 840,
+      duration: 480,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
 
-    const t1 = setTimeout(() => {
-      setStepLabel('Hydrating OpenXML, PDFium & 2D Grid engines...');
-    }, 260);
-
-    const t2 = setTimeout(() => {
-      setStepLabel('Linking Canva Vector & Archive stream workers...');
-    }, 540);
-
-    const t3 = setTimeout(() => {
+    const timer = setTimeout(() => {
       onComplete();
-    }, 900);
+    }, 520);
 
     return () => {
-      pulseLoop.stop();
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
+      clearTimeout(timer);
     };
-  }, [visible, onComplete, progressAnim, scaleAnim]);
+  }, [visible, onComplete, progressAnim]);
 
   if (!visible) return null;
 
@@ -91,51 +51,34 @@ export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="light-content" backgroundColor="#09090B" />
 
-      <View style={styles.topTelemetry}>
-        <View style={styles.telemetryDotRow}>
-          <View style={styles.liveDot} />
-          <Text style={styles.telemetryText}>FOLIO REACT NATIVE ENGINE</Text>
-        </View>
-        <Text style={styles.telemetryText}>MMAP + JSI</Text>
+      <View style={styles.topRow}>
+        <Text style={styles.monoMeta}>FOLIO // DOCUMENT ENGINE</Text>
+        <Text style={styles.monoMeta}>v2.4.0</Text>
       </View>
 
       <View style={styles.centerContent}>
-        <Animated.View
-          style={[
-            styles.emblemBox,
-            { transform: [{ scale: scaleAnim }] },
-          ]}
-        >
+        <View style={styles.emblemBox}>
           <Image
             source={require('../../../assets/icon.png')}
             style={styles.emblemLogo}
           />
-        </Animated.View>
+        </View>
 
-        <Text style={styles.title}>Folio Universal Office</Text>
-        <Text style={styles.subtitle}>{stepLabel}</Text>
+        <Text style={styles.title}>Folio</Text>
+        <Text style={styles.subtitle}>
+          Local-first Document Inspector &amp; Format Compiler
+        </Text>
 
         <View style={styles.progressTrack}>
           <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
         </View>
-
-        <View style={styles.pillsContainer}>
-          {ENGINE_PILLS.map((pill) => (
-            <View
-              key={pill.label}
-              style={[styles.pill, { backgroundColor: pill.bg }]}
-            >
-              <Text style={[styles.pillText, { color: pill.color }]}>
-                {pill.label}
-              </Text>
-            </View>
-          ))}
-        </View>
       </View>
 
-      <Text style={styles.footerText}>Cold Start &lt; 240ms • 120Hz Ready</Text>
+      <View style={styles.footerRow}>
+        <Text style={styles.footerText}>DOCX • XLSX • PDF • PPTX • SVG • ZIP</Text>
+      </View>
     </SafeAreaView>
   );
 };
@@ -143,95 +86,76 @@ export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#080C14',
+    backgroundColor: '#09090B',
     justifyContent: 'space-between',
-    padding: 28,
+    paddingHorizontal: 24,
+    paddingVertical: 20,
   },
-  topTelemetry: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 12,
+    paddingTop: 8,
   },
-  telemetryDotRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#3B82F6',
-    marginRight: 7,
-  },
-  telemetryText: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+  monoMeta: {
+    fontFamily: MONO_FONT,
+    color: '#52525B',
+    fontSize: 10.5,
+    fontWeight: '600',
+    letterSpacing: 0.4,
   },
   centerContent: {
     alignItems: 'center',
   },
   emblemBox: {
-    width: 96,
-    height: 96,
-    borderRadius: 26,
+    width: 64,
+    height: 64,
+    borderRadius: 14,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(96, 165, 250, 0.45)',
+    borderWidth: 1,
+    borderColor: '#27272A',
+    backgroundColor: '#121215',
   },
   emblemLogo: {
     width: '100%',
     height: '100%',
   },
   title: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '800',
-    marginTop: 18,
+    color: '#FAFAFA',
+    fontSize: 20,
+    fontWeight: '700',
+    marginTop: 14,
     letterSpacing: -0.4,
   },
   subtitle: {
-    color: '#94A3B8',
+    color: '#71717A',
     fontSize: 12,
-    marginTop: 6,
+    marginTop: 4,
+    textAlign: 'center',
   },
   progressTrack: {
-    width: 210,
-    height: 6,
-    backgroundColor: '#1E293B',
-    borderRadius: 99,
+    width: 160,
+    height: 3,
+    backgroundColor: '#18181B',
+    borderRadius: 2,
     overflow: 'hidden',
-    marginTop: 22,
+    marginTop: 18,
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#3B82F6',
-    borderRadius: 99,
+    backgroundColor: '#FAFAFA',
+    borderRadius: 2,
   },
-  pillsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 18,
-  },
-  pill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  pillText: {
-    fontSize: 10,
-    fontWeight: '800',
+  footerRow: {
+    alignItems: 'center',
+    paddingBottom: 6,
   },
   footerText: {
-    color: '#475569',
-    fontSize: 11,
-    textAlign: 'center',
-    fontWeight: '600',
+    fontFamily: MONO_FONT,
+    color: '#52525B',
+    fontSize: 10,
+    letterSpacing: 0.6,
   },
 });

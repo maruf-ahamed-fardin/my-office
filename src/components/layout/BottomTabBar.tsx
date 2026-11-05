@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { AppThemeColors } from '../../theme/theme';
+import { AppThemeColors, MONO_FONT } from '../../theme/theme';
 
 export type NavTabId = 'home' | 'files' | 'viewer' | 'tools' | 'sources';
 
@@ -22,13 +22,12 @@ const TAB_ITEMS: {
   id: NavTabId;
   label: string;
   icon: keyof typeof Feather.glyphMap;
-  center?: boolean;
 }[] = [
-  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'home', label: 'Workspace', icon: 'grid' },
   { id: 'files', label: 'Files', icon: 'folder' },
-  { id: 'viewer', label: 'Viewer', icon: 'book-open', center: true },
-  { id: 'tools', label: 'Tools', icon: 'sliders' },
-  { id: 'sources', label: 'Sources', icon: 'cloud' },
+  { id: 'viewer', label: 'Inspector', icon: 'file-text' },
+  { id: 'tools', label: 'Convert', icon: 'repeat' },
+  { id: 'sources', label: 'Specs', icon: 'terminal' },
 ];
 
 export const BottomTabBar: React.FC<BottomTabBarProps> = ({
@@ -40,112 +39,126 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({
   return (
     <View
       style={[
-        styles.barContainer,
+        styles.barOuter,
         {
           backgroundColor: theme.tabBar,
           borderTopColor: theme.border,
         },
       ]}
     >
-      {TAB_ITEMS.map((tab) => {
-        const isActive = activeTab === tab.id;
+      <View style={styles.barInner}>
+        {TAB_ITEMS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          const isViewer = tab.id === 'viewer';
 
-        if (tab.center) {
           return (
             <TouchableOpacity
               key={tab.id}
-              activeOpacity={0.85}
+              activeOpacity={0.75}
               onPress={() => onSelectTab(tab.id)}
               style={styles.tabButton}
             >
               <View
                 style={[
-                  styles.centerActionOrb,
-                  {
-                    backgroundColor: isActive ? '#2563EB' : '#1D4ED8',
+                  styles.iconPill,
+                  isActive && {
+                    backgroundColor: theme.cardAlt,
+                    borderColor: theme.border,
+                    borderWidth: 1,
                   },
                 ]}
               >
-                <Feather name={tab.icon} size={18} color="#FFFFFF" />
+                <Feather
+                  name={tab.icon}
+                  size={16}
+                  color={isActive ? theme.text : theme.muted}
+                />
+                {isViewer && activeFileBadge ? (
+                  <View
+                    style={[
+                      styles.extDotBadge,
+                      {
+                        backgroundColor: isActive ? theme.accent : theme.cardAlt,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.extDotText,
+                        { color: isActive ? '#FFFFFF' : theme.subtext },
+                      ]}
+                    >
+                      {activeFileBadge.slice(0, 4)}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
               <Text
+                numberOfLines={1}
                 style={[
                   styles.tabLabel,
                   {
-                    color: isActive ? '#3B82F6' : theme.subtext,
-                    fontWeight: '700',
+                    color: isActive ? theme.text : theme.muted,
+                    fontWeight: isActive ? '600' : '500',
                   },
                 ]}
               >
-                {activeFileBadge || tab.label}
+                {tab.label}
               </Text>
             </TouchableOpacity>
           );
-        }
-
-        return (
-          <TouchableOpacity
-            key={tab.id}
-            activeOpacity={0.75}
-            onPress={() => onSelectTab(tab.id)}
-            style={styles.tabButton}
-          >
-            {isActive && <View style={styles.activeTopIndicator} />}
-            <Feather
-              name={tab.icon}
-              size={19}
-              color={isActive ? '#3B82F6' : theme.subtext}
-            />
-            <Text
-              style={[
-                styles.tabLabel,
-                {
-                  color: isActive ? '#3B82F6' : theme.subtext,
-                  fontWeight: isActive ? '700' : '500',
-                },
-              ]}
-            >
-              {tab.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
+        })}
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  barContainer: {
-    flexDirection: 'row',
+  barOuter: {
     borderTopWidth: 1,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 22 : 12,
+    paddingTop: 6,
+    paddingBottom: Platform.OS === 'ios' ? 20 : 8,
     paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  barInner: {
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: 640,
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
+    paddingVertical: 2,
   },
-  activeTopIndicator: {
-    position: 'absolute',
-    top: -8,
-    width: 26,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: '#3B82F6',
-  },
-  centerActionOrb: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    marginTop: -16,
+  iconPill: {
+    height: 28,
+    minWidth: 44,
+    paddingHorizontal: 10,
+    borderRadius: 7,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
+  },
+  extDotBadge: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  extDotText: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '700',
   },
   tabLabel: {
-    fontSize: 11,
-    marginTop: 4,
+    fontSize: 10.5,
+    marginTop: 3,
+    letterSpacing: -0.1,
   },
 });

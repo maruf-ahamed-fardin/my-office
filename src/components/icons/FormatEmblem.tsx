@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FileCategory } from '../../core/file-types';
-import { NATIVE_FORMAT_PALETTE } from '../../theme/theme';
+import { MONO_FONT, NATIVE_FORMAT_PALETTE } from '../../theme/theme';
 
 interface FormatEmblemProps {
   category: FileCategory;
@@ -19,10 +19,10 @@ export const FormatEmblem: React.FC<FormatEmblemProps> = ({
 
   const dimensions =
     size === 'sm'
-      ? { box: 36, radius: 10, icon: 16, font: 8 }
+      ? { box: 34, radius: 8, icon: 15, font: 7.5 }
       : size === 'lg'
-      ? { box: 50, radius: 14, icon: 22, font: 10 }
-      : { box: 44, radius: 12, icon: 19, font: 9 };
+      ? { box: 44, radius: 10, icon: 20, font: 9 }
+      : { box: 38, radius: 8, icon: 17, font: 8 };
 
   return (
     <View
@@ -49,7 +49,7 @@ export const FormatEmblem: React.FC<FormatEmblemProps> = ({
           { color: palette.textHex, fontSize: dimensions.font },
         ]}
       >
-        {(extension || palette.shortBadge).toUpperCase().slice(0, 5)}
+        {(extension || palette.shortBadge).toUpperCase().slice(0, 4)}
       </Text>
     </View>
   );
@@ -60,9 +60,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   badgeText: {
-    fontWeight: '800',
+    fontFamily: MONO_FONT,
+    fontWeight: '700',
     letterSpacing: 0.2,
     marginTop: 1,
   },

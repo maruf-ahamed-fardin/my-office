@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { FileCategory } from '../core/file-types';
 
 export interface AppThemeColors {
@@ -5,41 +6,74 @@ export interface AppThemeColors {
   card: string;
   cardAlt: string;
   border: string;
+  borderStrong: string;
   text: string;
   subtext: string;
+  muted: string;
   tabBar: string;
   accent: string;
+  primaryBg: string;
+  primaryText: string;
   success: string;
   warning: string;
   danger: string;
 }
 
+export const MONO_FONT = Platform.select({
+  ios: 'Menlo',
+  android: 'monospace',
+  default: 'monospace',
+});
+
+export const UI_METRICS = {
+  radius: {
+    xs: 6,
+    sm: 8,
+    md: 10,
+    lg: 12,
+  },
+  controlHeight: {
+    xs: 28,
+    sm: 32,
+    md: 36,
+    lg: 42,
+  },
+} as const;
+
 export const DARK_SLATE_THEME: AppThemeColors = {
-  bg: '#0B0F17',
-  card: '#131B2E',
-  cardAlt: '#0E1525',
-  border: '#1E293B',
-  text: '#F8FAFC',
-  subtext: '#94A3B8',
-  tabBar: '#0E1422',
-  accent: '#2563EB',
+  bg: '#09090B',
+  card: '#121215',
+  cardAlt: '#18181B',
+  border: '#27272A',
+  borderStrong: '#3F3F46',
+  text: '#FAFAFA',
+  subtext: '#A1A1AA',
+  muted: '#71717A',
+  tabBar: '#0C0C0E',
+  accent: '#3B82F6',
+  primaryBg: '#FAFAFA',
+  primaryText: '#09090B',
   success: '#10B981',
   warning: '#F59E0B',
-  danger: '#F43F5E',
+  danger: '#EF4444',
 };
 
 export const DAYLIGHT_PAPER_THEME: AppThemeColors = {
-  bg: '#F1F5F9',
+  bg: '#FAFAFA',
   card: '#FFFFFF',
-  cardAlt: '#F8FAFC',
-  border: '#E2E8F0',
-  text: '#0F172A',
-  subtext: '#64748B',
+  cardAlt: '#F4F4F5',
+  border: '#E4E4E7',
+  borderStrong: '#D4D4D8',
+  text: '#09090B',
+  subtext: '#52525B',
+  muted: '#71717A',
   tabBar: '#FFFFFF',
   accent: '#2563EB',
+  primaryBg: '#18181B',
+  primaryText: '#FAFAFA',
   success: '#059669',
   warning: '#D97706',
-  danger: '#E11D48',
+  danger: '#DC2626',
 };
 
 export interface NativeFormatPalette {
@@ -63,85 +97,84 @@ export interface NativeFormatPalette {
 
 export const NATIVE_FORMAT_PALETTE: Record<FileCategory, NativeFormatPalette> = {
   word: {
-    label: 'MS Word',
+    label: 'Word',
     shortBadge: 'DOCX',
-    solidHex: '#2B579A',
-    tintBg: 'rgba(43, 87, 154, 0.20)',
-    borderHex: 'rgba(59, 130, 246, 0.45)',
+    solidHex: '#2563EB',
+    tintBg: 'rgba(37, 99, 235, 0.12)',
+    borderHex: 'rgba(59, 130, 246, 0.28)',
     textHex: '#60A5FA',
     iconName: 'file-word-box-outline',
   },
   excel: {
-    label: 'MS Excel',
+    label: 'Excel',
     shortBadge: 'XLSX',
-    solidHex: '#217346',
-    tintBg: 'rgba(33, 115, 70, 0.20)',
-    borderHex: 'rgba(16, 185, 129, 0.45)',
+    solidHex: '#059669',
+    tintBg: 'rgba(16, 185, 129, 0.12)',
+    borderHex: 'rgba(16, 185, 129, 0.28)',
     textHex: '#34D399',
     iconName: 'file-excel-box-outline',
   },
   pdf: {
-    label: 'Adobe PDF',
+    label: 'PDF',
     shortBadge: 'PDF',
-    solidHex: '#E5252A',
-    tintBg: 'rgba(229, 37, 42, 0.18)',
-    borderHex: 'rgba(244, 63, 94, 0.45)',
+    solidHex: '#E11D48',
+    tintBg: 'rgba(225, 29, 72, 0.12)',
+    borderHex: 'rgba(244, 63, 94, 0.28)',
     textHex: '#FB7185',
     iconName: 'file-pdf-box',
   },
   pptx: {
-    label: 'PowerPoint',
+    label: 'Slides',
     shortBadge: 'PPTX',
-    solidHex: '#D24726',
-    tintBg: 'rgba(210, 71, 38, 0.20)',
-    borderHex: 'rgba(249, 115, 22, 0.45)',
+    solidHex: '#EA580C',
+    tintBg: 'rgba(234, 88, 12, 0.12)',
+    borderHex: 'rgba(249, 115, 22, 0.28)',
     textHex: '#FB923C',
     iconName: 'file-powerpoint-box-outline',
   },
   canva: {
-    label: 'Canva Studio',
-    shortBadge: 'CANVA',
-    solidHex: '#00C4CC',
-    tintBg: 'rgba(0, 196, 204, 0.18)',
-    borderHex: 'rgba(6, 182, 212, 0.45)',
+    label: 'Vector',
+    shortBadge: 'SVG',
+    solidHex: '#0891B2',
+    tintBg: 'rgba(6, 182, 212, 0.12)',
+    borderHex: 'rgba(34, 211, 238, 0.28)',
     textHex: '#22D3EE',
     iconName: 'palette-swatch-outline',
   },
   archive: {
-    label: 'ZIP Archive',
+    label: 'Archive',
     shortBadge: 'ZIP',
     solidHex: '#D97706',
-    tintBg: 'rgba(217, 119, 6, 0.18)',
-    borderHex: 'rgba(245, 158, 11, 0.45)',
+    tintBg: 'rgba(217, 119, 6, 0.12)',
+    borderHex: 'rgba(245, 158, 11, 0.28)',
     textHex: '#FBBF24',
     iconName: 'folder-zip-outline',
   },
   code: {
-    label: 'Code & Spec',
+    label: 'Source',
     shortBadge: 'CODE',
     solidHex: '#7C3AED',
-    tintBg: 'rgba(124, 58, 237, 0.18)',
-    borderHex: 'rgba(168, 85, 247, 0.45)',
+    tintBg: 'rgba(124, 58, 237, 0.12)',
+    borderHex: 'rgba(168, 85, 247, 0.28)',
     textHex: '#C084FC',
     iconName: 'code-braces',
   },
   media: {
-    label: 'Studio Media',
-    shortBadge: 'MEDIA',
-    solidHex: '#EC4899',
-    tintBg: 'rgba(236, 72, 153, 0.18)',
-    borderHex: 'rgba(244, 114, 182, 0.45)',
+    label: 'Media',
+    shortBadge: 'AV',
+    solidHex: '#DB2777',
+    tintBg: 'rgba(219, 39, 119, 0.12)',
+    borderHex: 'rgba(244, 114, 182, 0.28)',
     textHex: '#F472B6',
     iconName: 'play-box-outline',
   },
   binary: {
-    label: 'Binary Stream',
-    shortBadge: 'HEX',
-    solidHex: '#475569',
-    tintBg: 'rgba(100, 116, 139, 0.20)',
-    borderHex: 'rgba(148, 163, 184, 0.45)',
-    textHex: '#94A3B8',
+    label: 'Binary',
+    shortBadge: 'BIN',
+    solidHex: '#52525B',
+    tintBg: 'rgba(113, 113, 122, 0.14)',
+    borderHex: 'rgba(161, 161, 170, 0.28)',
+    textHex: '#A1A1AA',
     iconName: 'hexadecimal',
   },
 };
-
