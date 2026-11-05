@@ -758,7 +758,7 @@ export async function exportAndShareConvertedFile(
       }
 
       if (Platform.OS === 'web') {
-        const blob = new Blob([bytes], { type: mimeType });
+        const blob = new Blob([new Uint8Array(bytes)], { type: mimeType });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;

@@ -5,17 +5,12 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
-    "splash": {
-      "backgroundColor": "#080C14"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.folio.universaloffice"
     },
     "android": {
-      "package": "com.folio.universaloffice",
-      "edgeToEdgeEnabled": true
+      "package": "com.folio.universaloffice"
     },
     "web": {
       "bundler": "metro"
