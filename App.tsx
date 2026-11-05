@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   Platform,
   SafeAreaView,
   ScrollView,
@@ -225,14 +226,22 @@ export default function App() {
         <View style={styles.sectionStack}>
           {/* 1. Spacious Top Header Bar */}
           <View style={styles.rowBetween}>
-            <View>
-              <View style={styles.rowCenter}>
-                <View style={styles.liveDot} />
-                <Text style={styles.brandKicker}>FOLIO UNIVERSAL SUITE</Text>
+            <View style={styles.rowCenter}>
+              <View style={styles.brandLogoBox}>
+                <Image
+                  source={require('./assets/icon.png')}
+                  style={styles.brandLogoImg}
+                />
               </View>
-              <Text style={[styles.screenTitle, { color: theme.text }]}>
-                Workspace
-              </Text>
+              <View>
+                <View style={styles.rowCenter}>
+                  <View style={styles.liveDot} />
+                  <Text style={styles.brandKicker}>FOLIO UNIVERSAL SUITE</Text>
+                </View>
+                <Text style={[styles.screenTitle, { color: theme.text }]}>
+                  Workspace
+                </Text>
+              </View>
             </View>
 
             <View style={styles.rowCenter}>
@@ -1426,5 +1435,18 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     marginLeft: 4,
+  },
+  brandLogoBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    overflow: 'hidden',
+    marginRight: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.45)',
+  },
+  brandLogoImg: {
+    width: '100%',
+    height: '100%',
   },
 });

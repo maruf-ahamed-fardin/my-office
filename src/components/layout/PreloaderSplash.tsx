@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   SafeAreaView,
   StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
 
 interface PreloaderSplashProps {
   visible: boolean;
@@ -108,7 +108,10 @@ export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
             { transform: [{ scale: scaleAnim }] },
           ]}
         >
-          <Feather name="layers" size={36} color="#FFFFFF" />
+          <Image
+            source={require('../../../assets/icon.png')}
+            style={styles.emblemLogo}
+          />
         </Animated.View>
 
         <Text style={styles.title}>Folio Universal Office</Text>
@@ -171,14 +174,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emblemBox: {
-    width: 82,
-    height: 82,
-    borderRadius: 24,
-    backgroundColor: '#2563EB',
+    width: 96,
+    height: 96,
+    borderRadius: 26,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(96, 165, 250, 0.45)',
+  },
+  emblemLogo: {
+    width: '100%',
+    height: '100%',
   },
   title: {
     color: '#FFFFFF',
