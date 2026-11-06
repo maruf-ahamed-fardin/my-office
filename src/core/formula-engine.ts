@@ -292,3 +292,4 @@ export function recalculateSheetFormulas(sheet: ExcelSheetData): ExcelSheetData 
     rows: nextRows,
   };
 }
+

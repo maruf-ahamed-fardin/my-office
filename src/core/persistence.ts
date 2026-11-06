@@ -79,3 +79,4 @@ export async function resetPersistedWorkspace(
   await savePersistedWorkspace(defaultFiles);
   return defaultFiles;
 }
+
