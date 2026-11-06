@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { FileCategory, UniversalFileItem } from './src/core/file-types';
 import { SAMPLE_WORKSPACE_FILES } from './src/core/sample-files';
@@ -110,6 +110,179 @@ export default function App() {
     setConverterSourceFile(item);
     setActiveTab('viewer');
     animateScreenTransition();
+  };
+
+  const handleUpdateFile = (updatedItem: UniversalFileItem) => {
+    setActiveFile(updatedItem);
+    setConverterSourceFile((prev) =>
+      prev.id === updatedItem.id ? updatedItem : prev
+    );
+    setFiles((prev) =>
+      prev.map((f) => (f.id === updatedItem.id ? updatedItem : f))
+    );
+  };
+
+  const handleCreateNewFile = (format: ConvertibleTargetFormat) => {
+    const stamp = Math.floor(100 + Math.random() * 900);
+    if (format === 'word') {
+      const newDoc: UniversalFileItem = {
+        id: `new-word-${Date.now()}`,
+        name: `Untitled_Document_${stamp}.docx`,
+        extension: 'DOCX',
+        category: 'word',
+        sizeFormatted: '24.0 KB',
+        sizeBytes: 24576,
+        updatedAt: 'Created just now',
+        source: 'Local Storage',
+        starred: true,
+        openLatencyMs: 12,
+        subtitle: '1p • Editable OpenXML Document',
+        wordData: {
+          title: 'Untitled Executive Document',
+          author: 'Fardin • Folio Editor',
+          wordCount: 42,
+          pageCount: 1,
+          confidentiality: 'DRAFT // EDITABLE DOCX',
+          sections: [
+            {
+              id: `sec-${Date.now()}-1`,
+              heading: '1. Executive Summary',
+              level: 1,
+              paragraphs: [
+                'Tap the Edit button in the top bar to modify this Word document, add new paragraphs, edit tables, or compile to PDF/PPTX/XLSX.',
+              ],
+              table: {
+                headers: ['Deliverable', 'Owner', 'Status'],
+                rows: [
+                  ['Core Architecture', 'Engineering', 'In Progress'],
+                  ['Release Milestone', 'Product', 'Scheduled'],
+                ],
+              },
+            },
+          ],
+        },
+      };
+      setFiles((prev) => [newDoc, ...prev]);
+      openFileInViewer(newDoc);
+      showToast('Created new editable DOCX document');
+      return;
+    }
+
+    if (format === 'pdf') {
+      const newPdf: UniversalFileItem = {
+        id: `new-pdf-${Date.now()}`,
+        name: `Untitled_Scan_${stamp}.pdf`,
+        extension: 'PDF',
+        category: 'pdf',
+        sizeFormatted: '48.0 KB',
+        sizeBytes: 49152,
+        updatedAt: 'Created just now',
+        source: 'Local Storage',
+        starred: true,
+        openLatencyMs: 14,
+        subtitle: '1 HD Scan Page • Editable PDF',
+        pdfData: {
+          docId: `DOC-${stamp}`,
+          pageCount: 1,
+          isSigned: true,
+          signerName: 'Fardin • Principal Executive',
+          signatureHash: '8a41f09c...e27b4410',
+          pages: [
+            {
+              pageNumber: 1,
+              title: 'EXECUTIVE AGREEMENT & SPECIFICATION',
+              keyTerms: [
+                { label: 'Effective Date', value: 'November 2026' },
+                { label: 'Classification', value: 'Verified Original' },
+              ],
+              clauses: [
+                {
+                  heading: '1. Scope & Terms',
+                  text: 'Tap Edit in the top bar to edit this PDF page, add key terms, modify clauses, add pages, or apply a digital signature.',
+                  highlighted: ' [Editable in Folio PDF Studio]',
+                },
+              ],
+            },
+          ],
+        },
+      };
+      setFiles((prev) => [newPdf, ...prev]);
+      openFileInViewer(newPdf);
+      showToast('Created new editable PDF document');
+      return;
+    }
+
+    if (format === 'pptx') {
+      const newPpt: UniversalFileItem = {
+        id: `new-pptx-${Date.now()}`,
+        name: `Untitled_Deck_${stamp}.pptx`,
+        extension: 'PPTX',
+        category: 'pptx',
+        sizeFormatted: '64.0 KB',
+        sizeBytes: 65536,
+        updatedAt: 'Created just now',
+        source: 'Local Storage',
+        starred: true,
+        openLatencyMs: 15,
+        subtitle: '1 Slide • 16:9 Widescreen Deck',
+        pptxData: [
+          {
+            slideNumber: 1,
+            layout: 'title',
+            kicker: 'SLIDE 01 // KEYNOTE DECK',
+            title: 'Executive Presentation Title',
+            subtitle: 'Tap Edit Slide to customize titles, bullets, and presenter notes',
+            bullets: [
+              'Key strategic objective and milestone overview',
+              'Real-time bidirectional conversion to PDF and Word',
+            ],
+            metricBadge: '16:9 HD DECK',
+            speakerNotes: 'Presenter notes for Slide 1.',
+            accentGradient: '',
+          },
+        ],
+      };
+      setFiles((prev) => [newPpt, ...prev]);
+      openFileInViewer(newPpt);
+      showToast('Created new editable PPTX slide deck');
+      return;
+    }
+
+    const newXlsx: UniversalFileItem = {
+      id: `new-xlsx-${Date.now()}`,
+      name: `Untitled_Sheet_${stamp}.xlsx`,
+      extension: 'XLSX',
+      category: 'excel',
+      sizeFormatted: '32.0 KB',
+      sizeBytes: 32768,
+      updatedAt: 'Created just now',
+      source: 'Local Storage',
+      starred: true,
+      openLatencyMs: 12,
+      subtitle: '1 Sheet • Editable 2D Grid',
+      excelData: [
+        {
+          name: 'Sheet 1',
+          columns: ['Item', 'Q1', 'Q2', 'Status'],
+          rows: [
+            ['Revenue', '$125,000', '$160,000', 'Verified'],
+            ['Expenses', '$45,000', '$52,000', 'Audited'],
+            ['Total Net', '$80,000', '$108,000', 'Active'],
+          ],
+          formulas: {
+            '2-1': '=B2-B3',
+            '2-2': '=C2-C3',
+          },
+          summaryMetrics: [
+            { label: 'Net Output', value: '$108,000', delta: '+35% QoQ', positive: true },
+            { label: 'Status', value: 'Live Edit', delta: 'Ready', positive: true },
+          ],
+        },
+      ],
+    };
+    setFiles((prev) => [newXlsx, ...prev]);
+    openFileInViewer(newXlsx);
+    showToast('Created new editable XLSX spreadsheet');
   };
 
   const handlePickNativeFile = async () => {
@@ -396,6 +569,7 @@ export default function App() {
           theme={theme}
           onBack={() => switchTab('home')}
           onConvertFormat={handleConvertFormat}
+          onUpdateFile={handleUpdateFile}
           onShowToast={showToast}
         />
       );
@@ -509,23 +683,57 @@ export default function App() {
 
               <TouchableOpacity
                 activeOpacity={0.78}
-                onPress={() => {
-                  const pdfDoc =
-                    files.find((f) => f.category === 'pdf') || files[0];
-                  openFileInViewer(pdfDoc);
-                }}
+                onPress={() => handleCreateNewFile('word')}
                 style={[
                   styles.btnSecondary,
                   { backgroundColor: theme.cardAlt, borderColor: theme.border },
                 ]}
               >
-                <MaterialCommunityIcons
-                  name="line-scan"
-                  size={15}
-                  color={theme.text}
-                />
+                <Feather name="file-plus" size={14} color={theme.text} />
                 <Text style={[styles.btnSecondaryText, { color: theme.text }]}>
-                  PDF Scanner
+                  + New DOCX
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => handleCreateNewFile('pdf')}
+                style={[
+                  styles.btnSecondary,
+                  { backgroundColor: theme.cardAlt, borderColor: theme.border },
+                ]}
+              >
+                <Feather name="file-plus" size={14} color={theme.text} />
+                <Text style={[styles.btnSecondaryText, { color: theme.text }]}>
+                  + New PDF
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => handleCreateNewFile('pptx')}
+                style={[
+                  styles.btnSecondary,
+                  { backgroundColor: theme.cardAlt, borderColor: theme.border },
+                ]}
+              >
+                <Feather name="file-plus" size={14} color={theme.text} />
+                <Text style={[styles.btnSecondaryText, { color: theme.text }]}>
+                  + New PPTX
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => handleCreateNewFile('excel')}
+                style={[
+                  styles.btnSecondary,
+                  { backgroundColor: theme.cardAlt, borderColor: theme.border },
+                ]}
+              >
+                <Feather name="file-plus" size={14} color={theme.text} />
+                <Text style={[styles.btnSecondaryText, { color: theme.text }]}>
+                  + New XLSX
                 </Text>
               </TouchableOpacity>
             </View>

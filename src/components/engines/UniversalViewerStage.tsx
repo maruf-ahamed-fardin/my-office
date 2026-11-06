@@ -27,6 +27,7 @@ interface UniversalViewerStageProps {
     sourceFile: UniversalFileItem,
     targetFormat: ConvertibleTargetFormat
   ) => void;
+  onUpdateFile: (updatedFile: UniversalFileItem) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -116,11 +117,15 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   theme,
   onBack,
   onConvertFormat,
+  onUpdateFile,
   onShowToast,
 }) => {
   const { width: windowWidth } = useWindowDimensions();
   const isCompact = windowWidth < 380;
   const isMobile = windowWidth < 680;
+
+  // Universal Live Editor State
+  const [isEditing, setIsEditing] = useState(false);
 
   // Word state
   const [wordReflow, setWordReflow] = useState(false);
@@ -129,7 +134,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
 
   // Excel state
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
-  const [selectedCellCoord, setSelectedCellCoord] = useState('0-4');
+  const [selectedCellCoord, setSelectedCellCoord] = useState('0-0');
   const [excelSearch, setExcelSearch] = useState('');
 
   // PDF CamScanner state
@@ -156,9 +161,9 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   const [hiddenLayers, setHiddenLayers] = useState<Record<string, boolean>>({});
 
   // Archive / Code state
-  const [selectedArchivePreview, setSelectedArchivePreview] = useState<
-    string | null
-  >(null);
+  const [selectedArchivePath, setSelectedArchivePath] = useState<string | null>(
+    null
+  );
 
   const availableTargets = CONVERTIBLE_TARGETS.filter(
     (t) => t.format !== file.category
@@ -168,16 +173,164 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
     CAMSCANNER_FILTERS.find((f) => f.id === scanFilter) ||
     CAMSCANNER_FILTERS[0];
 
+  const toggleEditMode = () => {
+    if (isEditing) {
+      setIsEditing(false);
+      onShowToast(`Saved changes to ${file.name}`);
+    } else {
+      if (file.category === 'pdf' && pdfViewMode === 'native') {
+        setPdfViewMode('camscanner');
+      }
+      setIsEditing(true);
+      onShowToast(`Editing ${file.name} — tap any field to modify`);
+    }
+  };
+
+  // =========================================================================
+  // MUTATION HELPERS FOR ALL 6 FORMAT ENGINES
+  // =========================================================================
+
+  const updateFileName = (newName: string) => {
+    onUpdateFile({
+      ...file,
+      name: newName,
+      updatedAt: 'Edited just now',
+    });
+  };
+
+  // 1. PDF Mutation Helpers
+  const updatePdfData = (updater: (pdf: NonNullable<UniversalFileItem['pdfData']>) => NonNullable<UniversalFileItem['pdfData']>) => {
+    if (!file.pdfData) return;
+    const nextPdf = updater(file.pdfData);
+    onUpdateFile({
+      ...file,
+      pdfData: nextPdf,
+      updatedAt: 'Edited just now',
+      subtitle: `${nextPdf.pages.length} HD Scan Pages • Edited`,
+    });
+  };
+
+  // 2. Word Mutation Helpers
+  const updateWordData = (updater: (word: NonNullable<UniversalFileItem['wordData']>) => NonNullable<UniversalFileItem['wordData']>) => {
+    if (!file.wordData) return;
+    const nextWord = updater(file.wordData);
+    const totalWords = nextWord.sections.reduce(
+      (sum, s) =>
+        sum +
+        (s.heading ? s.heading.trim().split(/\s+/).filter(Boolean).length : 0) +
+        s.paragraphs
+          .join(' ')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean).length,
+      0
+    );
+    const updatedWord = {
+      ...nextWord,
+      wordCount: Math.max(1, totalWords),
+      pageCount: Math.max(1, Math.ceil(totalWords / 250)),
+    };
+    onUpdateFile({
+      ...file,
+      wordData: updatedWord,
+      updatedAt: 'Edited just now',
+      subtitle: `${updatedWord.pageCount}p • ${updatedWord.wordCount} words • Edited`,
+    });
+  };
+
+  // 3. Excel Mutation Helpers
+  const updateExcelData = (
+    updater: (sheets: NonNullable<UniversalFileItem['excelData']>) => NonNullable<UniversalFileItem['excelData']>
+  ) => {
+    if (!file.excelData) return;
+    const nextSheets = updater(file.excelData);
+    const totalRows = nextSheets.reduce((acc, s) => acc + s.rows.length, 0);
+    onUpdateFile({
+      ...file,
+      excelData: nextSheets,
+      updatedAt: 'Edited just now',
+      subtitle: `${nextSheets.length} Sheets • ${totalRows} rows • Edited`,
+    });
+  };
+
+  // 4. PowerPoint Mutation Helpers
+  const updatePptxData = (
+    updater: (slides: NonNullable<UniversalFileItem['pptxData']>) => NonNullable<UniversalFileItem['pptxData']>
+  ) => {
+    if (!file.pptxData) return;
+    const nextSlides = updater(file.pptxData);
+    onUpdateFile({
+      ...file,
+      pptxData: nextSlides,
+      updatedAt: 'Edited just now',
+      subtitle: `${nextSlides.length} Slides • 16:9 Deck • Edited`,
+    });
+  };
+
+  // 5. Canva / Vector Mutation Helpers
+  const updateCanvaData = (
+    updater: (canva: NonNullable<UniversalFileItem['canvaData']>) => NonNullable<UniversalFileItem['canvaData']>
+  ) => {
+    if (!file.canvaData) return;
+    const nextCanva = updater(file.canvaData);
+    onUpdateFile({
+      ...file,
+      canvaData: nextCanva,
+      updatedAt: 'Edited just now',
+      subtitle: `${nextCanva.layers.length} Vector Layers • Edited`,
+    });
+  };
+
+  // 6. Code / Archive Mutation Helpers
+  const updateCodeContent = (newText: string) => {
+    if (!file.codeData) return;
+    if (selectedArchivePath && file.codeData.archiveEntries) {
+      const nextEntries = file.codeData.archiveEntries.map((entry) =>
+        entry.path === selectedArchivePath
+          ? {
+              ...entry,
+              previewText: newText,
+              sizeBytes: newText.length,
+            }
+          : entry
+      );
+      onUpdateFile({
+        ...file,
+        codeData: {
+          ...file.codeData,
+          archiveEntries: nextEntries,
+        },
+        updatedAt: 'Edited just now',
+      });
+      return;
+    }
+
+    const lines = newText.split(/\r?\n/).length;
+    onUpdateFile({
+      ...file,
+      codeData: {
+        ...file.codeData,
+        content: newText,
+        lineCount: lines,
+      },
+      updatedAt: 'Edited just now',
+      subtitle: `${lines} lines • Edited`,
+    });
+  };
+
   return (
     <View style={styles.container}>
-      {/* 1. Inspector Document Header */}
+      {/* 1. Inspector & Live Editor Document Header */}
       <View
         style={[
           styles.headerCard,
-          { backgroundColor: theme.card, borderColor: theme.border },
+          {
+            backgroundColor: theme.card,
+            borderColor: isEditing ? theme.accent : theme.border,
+          },
         ]}
       >
-        <View style={styles.rowBetween}>
+        <View style={styles.toolbarWrapRow}>
           <View style={styles.rowCenterFlex}>
             <TouchableOpacity
               onPress={onBack}
@@ -195,58 +348,135 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               size="sm"
             />
             <View style={styles.docTitleCol}>
-              <Text
-                numberOfLines={1}
-                style={[styles.docTitle, { color: theme.text }]}
-              >
-                {file.name}
-              </Text>
+              {isEditing ? (
+                <TextInput
+                  value={file.name}
+                  onChangeText={updateFileName}
+                  style={[
+                    styles.docTitleInput,
+                    {
+                      color: theme.text,
+                      borderColor: theme.accent,
+                      backgroundColor: theme.bg,
+                    },
+                  ]}
+                  placeholder="Document filename..."
+                  placeholderTextColor={theme.muted}
+                />
+              ) : (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.docTitle, { color: theme.text }]}
+                >
+                  {file.name}
+                </Text>
+              )}
               <Text
                 numberOfLines={1}
                 style={[styles.docMetaMono, { color: theme.muted }]}
               >
-                {file.extension} • {file.sizeFormatted} • {file.openLatencyMs}ms
+                {file.extension} • {file.sizeFormatted} • {file.updatedAt}
               </Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            onPress={async () => {
-              if (isExporting) return;
-              setIsExporting(true);
-              onShowToast(`Building ${file.extension}...`);
-              const target = (
-                ['pdf', 'word', 'pptx', 'excel'].includes(file.category)
-                  ? file.category
-                  : 'pdf'
-              ) as ConvertibleTargetFormat;
-              const res = await exportAndShareConvertedFile(file, target);
-              setIsExporting(false);
-              onShowToast(res.message);
-            }}
-            activeOpacity={0.8}
+          <View style={styles.rowCenterGap}>
+            {/* Universal Edit / Save Toggle Button */}
+            <TouchableOpacity
+              onPress={toggleEditMode}
+              activeOpacity={0.8}
+              style={[
+                styles.editToggleBtn,
+                {
+                  backgroundColor: isEditing ? theme.success : theme.cardAlt,
+                  borderColor: isEditing ? theme.success : theme.border,
+                },
+              ]}
+            >
+              <Feather
+                name={isEditing ? 'check' : 'edit-3'}
+                size={13}
+                color={isEditing ? '#FFFFFF' : theme.text}
+              />
+              <Text
+                style={[
+                  styles.editToggleBtnText,
+                  { color: isEditing ? '#FFFFFF' : theme.text },
+                ]}
+              >
+                {isEditing ? 'Save' : 'Edit'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Export / Share Button */}
+            <TouchableOpacity
+              onPress={async () => {
+                if (isExporting) return;
+                setIsExporting(true);
+                onShowToast(`Building ${file.extension}...`);
+                const target = (
+                  ['pdf', 'word', 'pptx', 'excel'].includes(file.category)
+                    ? file.category
+                    : 'pdf'
+                ) as ConvertibleTargetFormat;
+                const res = await exportAndShareConvertedFile(file, target);
+                setIsExporting(false);
+                onShowToast(res.message);
+              }}
+              activeOpacity={0.8}
+              style={[
+                styles.exportBtn,
+                {
+                  backgroundColor: isExporting
+                    ? theme.cardAlt
+                    : theme.primaryBg,
+                },
+              ]}
+            >
+              <Feather
+                name="share"
+                size={13}
+                color={isExporting ? theme.subtext : theme.primaryText}
+              />
+              <Text
+                style={[
+                  styles.exportBtnText,
+                  { color: isExporting ? theme.subtext : theme.primaryText },
+                ]}
+              >
+                {isExporting ? 'Saving...' : 'Export'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Live Editing Banner when isEditing is ON */}
+        {isEditing && (
+          <View
             style={[
-              styles.exportBtn,
+              styles.editActiveBanner,
               {
-                backgroundColor: isExporting ? theme.cardAlt : theme.primaryBg,
+                backgroundColor: theme.cardAlt,
+                borderColor: theme.border,
               },
             ]}
           >
-            <Feather
-              name="share"
-              size={13}
-              color={isExporting ? theme.subtext : theme.primaryText}
-            />
-            <Text
-              style={[
-                styles.exportBtnText,
-                { color: isExporting ? theme.subtext : theme.primaryText },
-              ]}
-            >
-              {isExporting ? 'Saving...' : 'Export'}
-            </Text>
-          </TouchableOpacity>
-        </View>
+            <View style={styles.rowCenterFlex}>
+              <View
+                style={[
+                  styles.scanGreenDot,
+                  { backgroundColor: theme.accent },
+                ]}
+              />
+              <Text
+                numberOfLines={1}
+                style={[styles.editBannerText, { color: theme.text }]}
+              >
+                LIVE EDITOR ACTIVE — All changes auto-sync to Export &amp; Format Compiler
+              </Text>
+            </View>
+          </View>
+        )}
 
         {/* Bidirectional Format Compiler Strip */}
         <View
@@ -283,7 +513,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       </View>
 
       {/* =====================================================================
-          ENGINE 1: ADOBE PDF — CAMSCANNER PRO HD READER & OCR ENGINE
+          ENGINE 1: ADOBE PDF — CAMSCANNER PRO HD READER, OCR & LIVE PDF EDITOR
       ===================================================================== */}
       {file.category === 'pdf' && file.pdfData && (
         <View style={styles.engineStack}>
@@ -302,11 +532,39 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   color={theme.text}
                 />
                 <Text style={[styles.toolbarTitle, { color: theme.text }]}>
-                  Scanner &amp; OCR Pipeline
+                  Scanner &amp; PDF Editor
                 </Text>
               </View>
 
               <View style={styles.rowCenterGap}>
+                <TouchableOpacity
+                  activeOpacity={0.78}
+                  onPress={toggleEditMode}
+                  style={[
+                    styles.toolBtnSm,
+                    {
+                      backgroundColor: isEditing
+                        ? theme.accent
+                        : theme.cardAlt,
+                      borderColor: isEditing ? theme.accent : theme.border,
+                    },
+                  ]}
+                >
+                  <Feather
+                    name="edit-2"
+                    size={11}
+                    color={isEditing ? '#FFFFFF' : theme.text}
+                  />
+                  <Text
+                    style={[
+                      styles.toolBtnSmText,
+                      { color: isEditing ? '#FFFFFF' : theme.text },
+                    ]}
+                  >
+                    {isEditing ? 'Editing PDF' : 'Edit Text'}
+                  </Text>
+                </TouchableOpacity>
+
                 <TouchableOpacity
                   activeOpacity={0.78}
                   onPress={() => setShowOcrDrawer((v) => !v)}
@@ -335,7 +593,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       },
                     ]}
                   >
-                    OCR Text
+                    OCR
                   </Text>
                 </TouchableOpacity>
 
@@ -489,6 +747,11 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                 <TouchableOpacity
                   onPress={() => {
                     setPdfCustomSigned(true);
+                    updatePdfData((pdf) => ({
+                      ...pdf,
+                      isSigned: true,
+                      signerName: pdfSignerName,
+                    }));
                     setShowSignBox(false);
                     onShowToast('Document sealed with SHA-256 stamp');
                   }}
@@ -515,8 +778,13 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
 
           {/* CamScanner Viewport Frame */}
           {(() => {
+            const pageIdx = Math.min(
+              activePdfPage,
+              file.pdfData.pages.length - 1
+            );
             const page =
-              file.pdfData.pages[activePdfPage] || file.pdfData.pages[0];
+              file.pdfData.pages[pageIdx] || file.pdfData.pages[0];
+
             return (
               <View
                 style={[
@@ -528,7 +796,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   },
                 ]}
               >
-                {/* Responsive Wrapped Status & Zoom Bar (Never Overflows on Mobile) */}
+                {/* Responsive Wrapped Status & Zoom Bar */}
                 <View style={styles.scannerControlsWrap}>
                   <View
                     style={[
@@ -553,7 +821,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   </View>
 
                   <View style={styles.scannerRightControls}>
-                    {file.rawUri && (
+                    {file.rawUri && !isEditing && (
                       <View
                         style={[
                           styles.segmentedControl,
@@ -677,7 +945,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   </View>
                 </View>
 
-                {pdfViewMode === 'native' && file.rawUri ? (
+                {pdfViewMode === 'native' && file.rawUri && !isEditing ? (
                   <View
                     style={[
                       styles.nativePdfContainer,
@@ -691,13 +959,15 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     />
                   </View>
                 ) : (
-                  /* Scanned Document Sheet — Responsive Typography Scaling (Zero Clipping) */
+                  /* Scanned Document Sheet — Supports Both Read & Live Edit Modes */
                   <View
                     style={[
                       styles.scannedPaperSheet,
                       {
                         backgroundColor: activeScanStyle.paperBg,
-                        borderColor: activeScanStyle.paperBorder,
+                        borderColor: isEditing
+                          ? theme.accent
+                          : activeScanStyle.paperBorder,
                         padding: isCompact ? 14 : 20,
                       },
                     ]}
@@ -716,14 +986,32 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                         { borderBottomColor: activeScanStyle.paperBorder },
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.pdfHeaderMono,
-                          { color: activeScanStyle.mutedColor },
-                        ]}
-                      >
-                        ID: {file.pdfData.docId}
-                      </Text>
+                      {isEditing ? (
+                        <TextInput
+                          value={file.pdfData.docId}
+                          onChangeText={(txt) =>
+                            updatePdfData((pdf) => ({ ...pdf, docId: txt }))
+                          }
+                          style={[
+                            styles.inlineEditInputSm,
+                            {
+                              color: activeScanStyle.titleColor,
+                              borderColor: activeScanStyle.paperBorder,
+                              minWidth: 130,
+                            },
+                          ]}
+                          placeholder="Document ID..."
+                        />
+                      ) : (
+                        <Text
+                          style={[
+                            styles.pdfHeaderMono,
+                            { color: activeScanStyle.mutedColor },
+                          ]}
+                        >
+                          ID: {file.pdfData.docId}
+                        </Text>
+                      )}
                       <Text
                         style={[
                           styles.pdfHeaderMono,
@@ -735,21 +1023,54 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     </View>
 
                     {/* Document Title */}
-                    <Text
-                      style={[
-                        styles.pdfSheetTitle,
-                        {
-                          color: activeScanStyle.titleColor,
-                          fontSize: Math.round(15.5 * pdfZoom),
-                          lineHeight: Math.round(22 * pdfZoom),
-                        },
-                      ]}
-                    >
-                      {page.title}
-                    </Text>
+                    {isEditing ? (
+                      <View style={{ marginBottom: 12 }}>
+                        <Text
+                          style={[
+                            styles.fieldEditLabel,
+                            { color: activeScanStyle.mutedColor },
+                          ]}
+                        >
+                          PAGE TITLE
+                        </Text>
+                        <TextInput
+                          value={page.title}
+                          onChangeText={(txt) =>
+                            updatePdfData((pdf) => ({
+                              ...pdf,
+                              pages: pdf.pages.map((p, i) =>
+                                i === pageIdx ? { ...p, title: txt } : p
+                              ),
+                            }))
+                          }
+                          style={[
+                            styles.inlineEditInput,
+                            {
+                              color: activeScanStyle.titleColor,
+                              borderColor: activeScanStyle.paperBorder,
+                              fontWeight: '700',
+                              fontSize: 15,
+                            },
+                          ]}
+                        />
+                      </View>
+                    ) : (
+                      <Text
+                        style={[
+                          styles.pdfSheetTitle,
+                          {
+                            color: activeScanStyle.titleColor,
+                            fontSize: Math.round(15.5 * pdfZoom),
+                            lineHeight: Math.round(22 * pdfZoom),
+                          },
+                        ]}
+                      >
+                        {page.title}
+                      </Text>
+                    )}
 
-                    {/* Key Terms Grid */}
-                    {page.keyTerms && (
+                    {/* Key Terms Grid (Read + Edit + Add) */}
+                    {(page.keyTerms && page.keyTerms.length > 0) || isEditing ? (
                       <View
                         style={[
                           styles.pdfTermsBox,
@@ -762,77 +1083,394 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           },
                         ]}
                       >
-                        {page.keyTerms.map((kt, i) => (
+                        {(page.keyTerms || []).map((kt, i) => (
                           <View
                             key={i}
-                            style={
-                              i < page.keyTerms!.length - 1
-                                ? { marginBottom: 8 }
-                                : undefined
-                            }
+                            style={{
+                              marginBottom: 8,
+                            }}
                           >
-                            <Text
-                              style={{
-                                fontFamily: MONO_FONT,
-                                color: activeScanStyle.mutedColor,
-                                fontSize: Math.round(10 * pdfZoom),
-                              }}
-                            >
-                              {kt.label.toUpperCase()}
-                            </Text>
-                            <Text
-                              style={{
-                                color: activeScanStyle.titleColor,
-                                fontSize: Math.round(12.5 * pdfZoom),
-                                fontWeight: '600',
-                                marginTop: 1,
-                              }}
-                            >
-                              {kt.value}
-                            </Text>
+                            {isEditing ? (
+                              <View style={styles.editKeyTermRow}>
+                                <TextInput
+                                  value={kt.label}
+                                  onChangeText={(txt) =>
+                                    updatePdfData((pdf) => ({
+                                      ...pdf,
+                                      pages: pdf.pages.map((p, pIdx) =>
+                                        pIdx === pageIdx
+                                          ? {
+                                              ...p,
+                                              keyTerms: (p.keyTerms || []).map(
+                                                (item, kIdx) =>
+                                                  kIdx === i
+                                                    ? { ...item, label: txt }
+                                                    : item
+                                              ),
+                                            }
+                                          : p
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="Field Label"
+                                  style={[
+                                    styles.inlineEditInputSm,
+                                    {
+                                      flex: 1,
+                                      color: activeScanStyle.mutedColor,
+                                      borderColor: activeScanStyle.paperBorder,
+                                    },
+                                  ]}
+                                />
+                                <TextInput
+                                  value={kt.value}
+                                  onChangeText={(txt) =>
+                                    updatePdfData((pdf) => ({
+                                      ...pdf,
+                                      pages: pdf.pages.map((p, pIdx) =>
+                                        pIdx === pageIdx
+                                          ? {
+                                              ...p,
+                                              keyTerms: (p.keyTerms || []).map(
+                                                (item, kIdx) =>
+                                                  kIdx === i
+                                                    ? { ...item, value: txt }
+                                                    : item
+                                              ),
+                                            }
+                                          : p
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="Value"
+                                  style={[
+                                    styles.inlineEditInputSm,
+                                    {
+                                      flex: 1.5,
+                                      color: activeScanStyle.titleColor,
+                                      borderColor: activeScanStyle.paperBorder,
+                                      fontWeight: '600',
+                                    },
+                                  ]}
+                                />
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    updatePdfData((pdf) => ({
+                                      ...pdf,
+                                      pages: pdf.pages.map((p, pIdx) =>
+                                        pIdx === pageIdx
+                                          ? {
+                                              ...p,
+                                              keyTerms: (
+                                                p.keyTerms || []
+                                              ).filter((_, kIdx) => kIdx !== i),
+                                            }
+                                          : p
+                                      ),
+                                    }))
+                                  }
+                                  style={styles.deleteIconBtn}
+                                >
+                                  <Feather
+                                    name="trash-2"
+                                    size={13}
+                                    color="#EF4444"
+                                  />
+                                </TouchableOpacity>
+                              </View>
+                            ) : (
+                              <>
+                                <Text
+                                  style={{
+                                    fontFamily: MONO_FONT,
+                                    color: activeScanStyle.mutedColor,
+                                    fontSize: Math.round(10 * pdfZoom),
+                                  }}
+                                >
+                                  {kt.label.toUpperCase()}
+                                </Text>
+                                <Text
+                                  style={{
+                                    color: activeScanStyle.titleColor,
+                                    fontSize: Math.round(12.5 * pdfZoom),
+                                    fontWeight: '600',
+                                    marginTop: 1,
+                                  }}
+                                >
+                                  {kt.value}
+                                </Text>
+                              </>
+                            )}
                           </View>
                         ))}
-                      </View>
-                    )}
 
-                    {/* Scanned Clauses & Paragraphs */}
+                        {isEditing && (
+                          <TouchableOpacity
+                            onPress={() =>
+                              updatePdfData((pdf) => ({
+                                ...pdf,
+                                pages: pdf.pages.map((p, pIdx) =>
+                                  pIdx === pageIdx
+                                    ? {
+                                        ...p,
+                                        keyTerms: [
+                                          ...(p.keyTerms || []),
+                                          {
+                                            label: 'New Field',
+                                            value: 'Enter value',
+                                          },
+                                        ],
+                                      }
+                                    : p
+                                ),
+                              }))
+                            }
+                            style={[
+                              styles.addBlockBtn,
+                              { borderColor: activeScanStyle.paperBorder },
+                            ]}
+                          >
+                            <Feather
+                              name="plus"
+                              size={12}
+                              color={activeScanStyle.titleColor}
+                            />
+                            <Text
+                              style={[
+                                styles.addBlockBtnText,
+                                { color: activeScanStyle.titleColor },
+                              ]}
+                            >
+                              Add Key Term Field
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ) : null}
+
+                    {/* Scanned Clauses & Paragraphs (Read + Edit + Add) */}
                     {page.clauses.map((c, idx) => (
                       <View key={idx} style={{ marginTop: 12 }}>
-                        <Text
-                          style={{
-                            color: activeScanStyle.titleColor,
-                            fontSize: Math.round(13.5 * pdfZoom),
-                            fontWeight: '700',
-                          }}
-                        >
-                          {c.heading}
-                        </Text>
-                        <Text
-                          selectable
-                          style={{
-                            color: activeScanStyle.bodyColor,
-                            fontSize: Math.round(12.5 * pdfZoom),
-                            lineHeight: Math.round(20 * pdfZoom),
-                            marginTop: 4,
-                          }}
-                        >
-                          {c.text}
-                          {c.highlighted && (
+                        {isEditing ? (
+                          <View
+                            style={[
+                              styles.editableBlockBox,
+                              { borderColor: activeScanStyle.paperBorder },
+                            ]}
+                          >
+                            <View style={styles.rowBetween}>
+                              <Text
+                                style={[
+                                  styles.fieldEditLabel,
+                                  { color: activeScanStyle.mutedColor },
+                                ]}
+                              >
+                                CLAUSE {idx + 1} HEADING &amp; BODY
+                              </Text>
+                              {page.clauses.length > 1 && (
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    updatePdfData((pdf) => ({
+                                      ...pdf,
+                                      pages: pdf.pages.map((p, pIdx) =>
+                                        pIdx === pageIdx
+                                          ? {
+                                              ...p,
+                                              clauses: p.clauses.filter(
+                                                (_, cIdx) => cIdx !== idx
+                                              ),
+                                            }
+                                          : p
+                                      ),
+                                    }))
+                                  }
+                                >
+                                  <Feather
+                                    name="trash-2"
+                                    size={13}
+                                    color="#EF4444"
+                                  />
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                            <TextInput
+                              value={c.heading}
+                              onChangeText={(txt) =>
+                                updatePdfData((pdf) => ({
+                                  ...pdf,
+                                  pages: pdf.pages.map((p, pIdx) =>
+                                    pIdx === pageIdx
+                                      ? {
+                                          ...p,
+                                          clauses: p.clauses.map((cl, cIdx) =>
+                                            cIdx === idx
+                                              ? { ...cl, heading: txt }
+                                              : cl
+                                          ),
+                                        }
+                                      : p
+                                  ),
+                                }))
+                              }
+                              style={[
+                                styles.inlineEditInputSm,
+                                {
+                                  color: activeScanStyle.titleColor,
+                                  borderColor: activeScanStyle.paperBorder,
+                                  fontWeight: '700',
+                                  marginBottom: 6,
+                                },
+                              ]}
+                              placeholder="Clause Heading..."
+                            />
+                            <TextInput
+                              multiline
+                              value={c.text}
+                              onChangeText={(txt) =>
+                                updatePdfData((pdf) => ({
+                                  ...pdf,
+                                  pages: pdf.pages.map((p, pIdx) =>
+                                    pIdx === pageIdx
+                                      ? {
+                                          ...p,
+                                          clauses: p.clauses.map((cl, cIdx) =>
+                                            cIdx === idx
+                                              ? { ...cl, text: txt }
+                                              : cl
+                                          ),
+                                        }
+                                      : p
+                                  ),
+                                }))
+                              }
+                              style={[
+                                styles.inlineEditMultiline,
+                                {
+                                  color: activeScanStyle.bodyColor,
+                                  borderColor: activeScanStyle.paperBorder,
+                                },
+                              ]}
+                              placeholder="Clause body text..."
+                            />
+                            <TextInput
+                              value={c.highlighted || ''}
+                              onChangeText={(txt) =>
+                                updatePdfData((pdf) => ({
+                                  ...pdf,
+                                  pages: pdf.pages.map((p, pIdx) =>
+                                    pIdx === pageIdx
+                                      ? {
+                                          ...p,
+                                          clauses: p.clauses.map((cl, cIdx) =>
+                                            cIdx === idx
+                                              ? {
+                                                  ...cl,
+                                                  highlighted: txt || undefined,
+                                                }
+                                              : cl
+                                          ),
+                                        }
+                                      : p
+                                  ),
+                                }))
+                              }
+                              style={[
+                                styles.inlineEditInputSm,
+                                {
+                                  color: activeScanStyle.titleColor,
+                                  borderColor: activeScanStyle.paperBorder,
+                                  backgroundColor: activeScanStyle.highlightBg,
+                                  marginTop: 6,
+                                },
+                              ]}
+                              placeholder="Highlighted annotation text (optional)..."
+                              placeholderTextColor={activeScanStyle.mutedColor}
+                            />
+                          </View>
+                        ) : (
+                          <>
                             <Text
                               style={{
-                                backgroundColor: pdfHighlightOn
-                                  ? activeScanStyle.highlightBg
-                                  : 'transparent',
                                 color: activeScanStyle.titleColor,
-                                fontWeight: pdfHighlightOn ? '600' : '400',
+                                fontSize: Math.round(13.5 * pdfZoom),
+                                fontWeight: '700',
                               }}
                             >
-                              {c.highlighted}
+                              {c.heading}
                             </Text>
-                          )}
-                        </Text>
+                            <Text
+                              selectable
+                              style={{
+                                color: activeScanStyle.bodyColor,
+                                fontSize: Math.round(12.5 * pdfZoom),
+                                lineHeight: Math.round(20 * pdfZoom),
+                                marginTop: 4,
+                              }}
+                            >
+                              {c.text}
+                              {c.highlighted && (
+                                <Text
+                                  style={{
+                                    backgroundColor: pdfHighlightOn
+                                      ? activeScanStyle.highlightBg
+                                      : 'transparent',
+                                    color: activeScanStyle.titleColor,
+                                    fontWeight: pdfHighlightOn ? '600' : '400',
+                                  }}
+                                >
+                                  {c.highlighted}
+                                </Text>
+                              )}
+                            </Text>
+                          </>
+                        )}
                       </View>
                     ))}
+
+                    {isEditing && (
+                      <TouchableOpacity
+                        onPress={() =>
+                          updatePdfData((pdf) => ({
+                            ...pdf,
+                            pages: pdf.pages.map((p, pIdx) =>
+                              pIdx === pageIdx
+                                ? {
+                                    ...p,
+                                    clauses: [
+                                      ...p.clauses,
+                                      {
+                                        heading: `${p.clauses.length + 1}. New Clause Heading`,
+                                        text: 'Enter clause or paragraph text here...',
+                                      },
+                                    ],
+                                  }
+                                : p
+                            ),
+                          }))
+                        }
+                        style={[
+                          styles.addBlockBtn,
+                          {
+                            borderColor: activeScanStyle.paperBorder,
+                            marginTop: 12,
+                          },
+                        ]}
+                      >
+                        <Feather
+                          name="plus-circle"
+                          size={13}
+                          color={activeScanStyle.titleColor}
+                        />
+                        <Text
+                          style={[
+                            styles.addBlockBtnText,
+                            { color: activeScanStyle.titleColor },
+                          ]}
+                        >
+                          Add Paragraph / Clause to Page
+                        </Text>
+                      </TouchableOpacity>
+                    )}
 
                     {/* Cryptographic Signature Stamp Footer */}
                     {(file.pdfData.isSigned || pdfCustomSigned) && (
@@ -904,18 +1542,18 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   </View>
                 )}
 
-                {/* Page Scrubber */}
+                {/* Page Scrubber + Add/Delete Page */}
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   style={{ marginTop: 12 }}
-                  contentContainerStyle={{ gap: 8 }}
+                  contentContainerStyle={{ gap: 8, alignItems: 'center' }}
                 >
                   {file.pdfData.pages.map((p, idx) => {
-                    const isCurr = activePdfPage === idx;
+                    const isCurr = pageIdx === idx;
                     return (
                       <TouchableOpacity
-                        key={p.pageNumber}
+                        key={idx}
                         activeOpacity={0.78}
                         onPress={() => setActivePdfPage(idx)}
                         style={[
@@ -926,16 +1564,40 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           },
                         ]}
                       >
-                        <Text
-                          style={{
-                            fontFamily: MONO_FONT,
-                            color: isCurr ? theme.text : theme.muted,
-                            fontSize: 10,
-                            fontWeight: '600',
-                          }}
-                        >
-                          PAGE 0{p.pageNumber}
-                        </Text>
+                        <View style={styles.rowBetween}>
+                          <Text
+                            style={{
+                              fontFamily: MONO_FONT,
+                              color: isCurr ? theme.text : theme.muted,
+                              fontSize: 10,
+                              fontWeight: '600',
+                            }}
+                          >
+                            PAGE 0{idx + 1}
+                          </Text>
+                          {isEditing && file.pdfData!.pages.length > 1 && (
+                            <TouchableOpacity
+                              onPress={() => {
+                                updatePdfData((pdf) => {
+                                  const nextPages = pdf.pages
+                                    .filter((_, i) => i !== idx)
+                                    .map((pg, i) => ({
+                                      ...pg,
+                                      pageNumber: i + 1,
+                                    }));
+                                  return {
+                                    ...pdf,
+                                    pageCount: nextPages.length,
+                                    pages: nextPages,
+                                  };
+                                });
+                                setActivePdfPage(Math.max(0, idx - 1));
+                              }}
+                            >
+                              <Feather name="x" size={12} color="#EF4444" />
+                            </TouchableOpacity>
+                          )}
+                        </View>
                         <Text
                           numberOfLines={1}
                           style={{
@@ -949,6 +1611,50 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       </TouchableOpacity>
                     );
                   })}
+
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => {
+                      const newIdx = file.pdfData!.pages.length;
+                      updatePdfData((pdf) => {
+                        const nextPages = [
+                          ...pdf.pages,
+                          {
+                            pageNumber: newIdx + 1,
+                            title: `ADDENDUM PAGE ${newIdx + 1}`,
+                            clauses: [
+                              {
+                                heading: `${newIdx + 1}.1 Additional Terms`,
+                                text: 'Enter new PDF page content here...',
+                              },
+                            ],
+                          },
+                        ];
+                        return {
+                          ...pdf,
+                          pageCount: nextPages.length,
+                          pages: nextPages,
+                        };
+                      });
+                      setActivePdfPage(newIdx);
+                      setIsEditing(true);
+                      onShowToast(`Added Page ${newIdx + 1}`);
+                    }}
+                    style={[
+                      styles.addPageThumbBtn,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: theme.cardAlt,
+                      },
+                    ]}
+                  >
+                    <Feather name="plus" size={14} color={theme.text} />
+                    <Text
+                      style={[styles.addBlockBtnText, { color: theme.text }]}
+                    >
+                      New Page
+                    </Text>
+                  </TouchableOpacity>
                 </ScrollView>
               </View>
             );
@@ -957,7 +1663,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       )}
 
       {/* =====================================================================
-          ENGINE 2: MS WORD (.DOCX / .DOC / .RTF)
+          ENGINE 2: MS WORD (.DOCX / .DOC / .RTF) — READER & LIVE EDITOR
       ===================================================================== */}
       {file.category === 'word' && file.wordData && (
         <View style={styles.engineStack}>
@@ -1016,6 +1722,31 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             </View>
 
             <View style={styles.rowCenterGap}>
+              <TouchableOpacity
+                onPress={toggleEditMode}
+                style={[
+                  styles.toolBtnSm,
+                  {
+                    backgroundColor: isEditing ? theme.accent : theme.cardAlt,
+                    borderColor: isEditing ? theme.accent : theme.border,
+                  },
+                ]}
+              >
+                <Feather
+                  name="edit-2"
+                  size={11}
+                  color={isEditing ? '#FFFFFF' : theme.text}
+                />
+                <Text
+                  style={[
+                    styles.toolBtnSmText,
+                    { color: isEditing ? '#FFFFFF' : theme.text },
+                  ]}
+                >
+                  {isEditing ? 'Editing DOCX' : 'Edit DOCX'}
+                </Text>
+              </TouchableOpacity>
+
               <TouchableOpacity
                 onPress={() =>
                   setWordFontScale((s) => Math.max(0.85, +(s - 0.1).toFixed(2)))
@@ -1084,73 +1815,290 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               styles.wordPageSurface,
               {
                 backgroundColor: wordReflow ? theme.card : '#FFFFFF',
-                borderColor: wordReflow ? theme.border : '#D4D4D8',
+                borderColor: isEditing
+                  ? theme.accent
+                  : wordReflow
+                  ? theme.border
+                  : '#D4D4D8',
                 padding: isCompact ? 14 : 20,
               },
             ]}
           >
             <View style={styles.wordHeaderRow}>
-              <Text style={styles.wordConfidentialText}>
-                {file.wordData.confidentiality || 'OPENXML // DOCX'}
-              </Text>
+              {isEditing ? (
+                <TextInput
+                  value={file.wordData.confidentiality || 'OPENXML // DOCX'}
+                  onChangeText={(txt) =>
+                    updateWordData((w) => ({ ...w, confidentiality: txt }))
+                  }
+                  style={[
+                    styles.inlineEditInputSm,
+                    {
+                      color: '#2563EB',
+                      borderColor: 'rgba(37, 99, 235, 0.35)',
+                      minWidth: 160,
+                    },
+                  ]}
+                />
+              ) : (
+                <Text style={styles.wordConfidentialText}>
+                  {file.wordData.confidentiality || 'OPENXML // DOCX'}
+                </Text>
+              )}
               <Text style={styles.wordCountText}>
                 {file.wordData.wordCount.toLocaleString()} words •{' '}
                 {file.wordData.pageCount}p
               </Text>
             </View>
 
-            <Text
-              style={[
-                styles.wordDocTitle,
-                {
-                  color: wordReflow ? theme.text : '#09090B',
-                  fontSize: Math.round(18 * wordFontScale),
-                },
-              ]}
-            >
-              {file.wordData.title}
-            </Text>
-            <Text
-              style={{
-                color: wordReflow ? theme.subtext : '#52525B',
-                fontSize: 12,
-                marginBottom: 14,
-              }}
-            >
-              {file.wordData.author}
-            </Text>
+            {/* Word Document Title & Author */}
+            {isEditing ? (
+              <View style={{ marginBottom: 14, gap: 6 }}>
+                <Text style={[styles.fieldEditLabel, { color: '#71717A' }]}>
+                  DOCUMENT TITLE &amp; AUTHOR
+                </Text>
+                <TextInput
+                  value={file.wordData.title}
+                  onChangeText={(txt) =>
+                    updateWordData((w) => ({ ...w, title: txt }))
+                  }
+                  style={[
+                    styles.inlineEditInput,
+                    {
+                      color: wordReflow ? theme.text : '#09090B',
+                      borderColor: wordReflow ? theme.border : '#D4D4D8',
+                      fontWeight: '700',
+                      fontSize: 16,
+                    },
+                  ]}
+                  placeholder="Document Title..."
+                />
+                <TextInput
+                  value={file.wordData.author}
+                  onChangeText={(txt) =>
+                    updateWordData((w) => ({ ...w, author: txt }))
+                  }
+                  style={[
+                    styles.inlineEditInputSm,
+                    {
+                      color: wordReflow ? theme.subtext : '#52525B',
+                      borderColor: wordReflow ? theme.border : '#D4D4D8',
+                    },
+                  ]}
+                  placeholder="Author / Department..."
+                />
+              </View>
+            ) : (
+              <>
+                <Text
+                  style={[
+                    styles.wordDocTitle,
+                    {
+                      color: wordReflow ? theme.text : '#09090B',
+                      fontSize: Math.round(18 * wordFontScale),
+                    },
+                  ]}
+                >
+                  {file.wordData.title}
+                </Text>
+                <Text
+                  style={{
+                    color: wordReflow ? theme.subtext : '#52525B',
+                    fontSize: 12,
+                    marginBottom: 14,
+                  }}
+                >
+                  {file.wordData.author}
+                </Text>
+              </>
+            )}
 
-            {file.wordData.sections.map((sec) => (
-              <View key={sec.id} style={{ marginBottom: 14 }}>
-                {sec.heading && (
-                  <Text
+            {/* Word Sections */}
+            {file.wordData.sections.map((sec, sIdx) => (
+              <View key={sec.id} style={{ marginBottom: 16 }}>
+                {isEditing ? (
+                  <View
                     style={[
-                      styles.wordSectionHeading,
+                      styles.editableBlockBox,
                       {
-                        color: wordReflow ? theme.text : '#18181B',
-                        fontSize: Math.round(14 * wordFontScale),
+                        borderColor: wordReflow ? theme.border : '#E4E4E7',
+                        marginBottom: 8,
                       },
                     ]}
                   >
-                    {sec.heading}
-                  </Text>
+                    <View style={styles.rowBetween}>
+                      <Text
+                        style={[styles.fieldEditLabel, { color: '#71717A' }]}
+                      >
+                        SECTION {sIdx + 1} HEADING
+                      </Text>
+                      {file.wordData!.sections.length > 1 && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            updateWordData((w) => ({
+                              ...w,
+                              sections: w.sections.filter(
+                                (_, idx) => idx !== sIdx
+                              ),
+                            }))
+                          }
+                        >
+                          <Feather name="trash-2" size={13} color="#EF4444" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    <TextInput
+                      value={sec.heading || ''}
+                      onChangeText={(txt) =>
+                        updateWordData((w) => ({
+                          ...w,
+                          sections: w.sections.map((s, idx) =>
+                            idx === sIdx ? { ...s, heading: txt } : s
+                          ),
+                        }))
+                      }
+                      style={[
+                        styles.inlineEditInputSm,
+                        {
+                          color: wordReflow ? theme.text : '#18181B',
+                          borderColor: wordReflow ? theme.border : '#D4D4D8',
+                          fontWeight: '700',
+                          marginBottom: 8,
+                        },
+                      ]}
+                      placeholder="Section Heading..."
+                    />
+
+                    {sec.paragraphs.map((p, pIdx) => (
+                      <View key={pIdx} style={{ marginBottom: 8 }}>
+                        <View style={styles.rowBetween}>
+                          <Text
+                            style={[
+                              styles.fieldEditLabel,
+                              { color: '#71717A' },
+                            ]}
+                          >
+                            PARAGRAPH {pIdx + 1}
+                          </Text>
+                          {sec.paragraphs.length > 1 && (
+                            <TouchableOpacity
+                              onPress={() =>
+                                updateWordData((w) => ({
+                                  ...w,
+                                  sections: w.sections.map((s, idx) =>
+                                    idx === sIdx
+                                      ? {
+                                          ...s,
+                                          paragraphs: s.paragraphs.filter(
+                                            (_, i) => i !== pIdx
+                                          ),
+                                        }
+                                      : s
+                                  ),
+                                }))
+                              }
+                            >
+                              <Feather name="x" size={13} color="#EF4444" />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                        <TextInput
+                          multiline
+                          value={p}
+                          onChangeText={(txt) =>
+                            updateWordData((w) => ({
+                              ...w,
+                              sections: w.sections.map((s, idx) =>
+                                idx === sIdx
+                                  ? {
+                                      ...s,
+                                      paragraphs: s.paragraphs.map(
+                                        (para, i) => (i === pIdx ? txt : para)
+                                      ),
+                                    }
+                                  : s
+                              ),
+                            }))
+                          }
+                          style={[
+                            styles.inlineEditMultiline,
+                            {
+                              color: wordReflow ? theme.text : '#27272A',
+                              borderColor: wordReflow
+                                ? theme.border
+                                : '#D4D4D8',
+                            },
+                          ]}
+                          placeholder="Paragraph text..."
+                        />
+                      </View>
+                    ))}
+
+                    <TouchableOpacity
+                      onPress={() =>
+                        updateWordData((w) => ({
+                          ...w,
+                          sections: w.sections.map((s, idx) =>
+                            idx === sIdx
+                              ? {
+                                  ...s,
+                                  paragraphs: [
+                                    ...s.paragraphs,
+                                    'New paragraph text...',
+                                  ],
+                                }
+                              : s
+                          ),
+                        }))
+                      }
+                      style={[
+                        styles.addBlockBtn,
+                        {
+                          borderColor: wordReflow ? theme.border : '#D4D4D8',
+                        },
+                      ]}
+                    >
+                      <Feather name="plus" size={12} color="#2563EB" />
+                      <Text
+                        style={[styles.addBlockBtnText, { color: '#2563EB' }]}
+                      >
+                        Add Paragraph
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <>
+                    {sec.heading && (
+                      <Text
+                        style={[
+                          styles.wordSectionHeading,
+                          {
+                            color: wordReflow ? theme.text : '#18181B',
+                            fontSize: Math.round(14 * wordFontScale),
+                          },
+                        ]}
+                      >
+                        {sec.heading}
+                      </Text>
+                    )}
+                    {sec.paragraphs.map((p, idx) => (
+                      <Text
+                        key={idx}
+                        selectable
+                        style={[
+                          styles.wordParagraph,
+                          {
+                            color: wordReflow ? theme.subtext : '#27272A',
+                            fontSize: Math.round(13 * wordFontScale),
+                            lineHeight: Math.round(21 * wordFontScale),
+                          },
+                        ]}
+                      >
+                        {p}
+                      </Text>
+                    ))}
+                  </>
                 )}
-                {sec.paragraphs.map((p, idx) => (
-                  <Text
-                    key={idx}
-                    selectable
-                    style={[
-                      styles.wordParagraph,
-                      {
-                        color: wordReflow ? theme.subtext : '#27272A',
-                        fontSize: Math.round(13 * wordFontScale),
-                        lineHeight: Math.round(21 * wordFontScale),
-                      },
-                    ]}
-                  >
-                    {p}
-                  </Text>
-                ))}
 
                 {sec.callout && (
                   <View
@@ -1164,96 +2112,309 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.wordCalloutTitle,
-                        { color: wordReflow ? theme.text : '#09090B' },
-                      ]}
-                    >
-                      {sec.callout.title}
-                    </Text>
-                    <Text
-                      style={{
-                        color: wordReflow ? theme.subtext : '#3F3F46',
-                        fontSize: 12,
-                        lineHeight: 18,
-                        marginTop: 3,
-                      }}
-                    >
-                      {sec.callout.body}
-                    </Text>
+                    {isEditing ? (
+                      <View style={{ gap: 6 }}>
+                        <TextInput
+                          value={sec.callout.title}
+                          onChangeText={(txt) =>
+                            updateWordData((w) => ({
+                              ...w,
+                              sections: w.sections.map((s, idx) =>
+                                idx === sIdx && s.callout
+                                  ? {
+                                      ...s,
+                                      callout: { ...s.callout, title: txt },
+                                    }
+                                  : s
+                              ),
+                            }))
+                          }
+                          style={[
+                            styles.inlineEditInputSm,
+                            {
+                              color: wordReflow ? theme.text : '#09090B',
+                              borderColor: wordReflow
+                                ? theme.border
+                                : '#D4D4D8',
+                              fontWeight: '700',
+                            },
+                          ]}
+                        />
+                        <TextInput
+                          multiline
+                          value={sec.callout.body}
+                          onChangeText={(txt) =>
+                            updateWordData((w) => ({
+                              ...w,
+                              sections: w.sections.map((s, idx) =>
+                                idx === sIdx && s.callout
+                                  ? {
+                                      ...s,
+                                      callout: { ...s.callout, body: txt },
+                                    }
+                                  : s
+                              ),
+                            }))
+                          }
+                          style={[
+                            styles.inlineEditMultiline,
+                            {
+                              color: wordReflow ? theme.subtext : '#3F3F46',
+                              borderColor: wordReflow
+                                ? theme.border
+                                : '#D4D4D8',
+                            },
+                          ]}
+                        />
+                      </View>
+                    ) : (
+                      <>
+                        <Text
+                          style={[
+                            styles.wordCalloutTitle,
+                            { color: wordReflow ? theme.text : '#09090B' },
+                          ]}
+                        >
+                          {sec.callout.title}
+                        </Text>
+                        <Text
+                          style={{
+                            color: wordReflow ? theme.subtext : '#3F3F46',
+                            fontSize: 12,
+                            lineHeight: 18,
+                            marginTop: 3,
+                          }}
+                        >
+                          {sec.callout.body}
+                        </Text>
+                      </>
+                    )}
                   </View>
                 )}
 
                 {sec.table && (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                  >
-                    <View
-                      style={[
-                        styles.wordTableContainer,
-                        {
-                          borderColor: wordReflow ? theme.border : '#E4E4E7',
-                        },
-                      ]}
+                  <View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
                     >
                       <View
                         style={[
-                          styles.wordTableHeader,
+                          styles.wordTableContainer,
                           {
-                            backgroundColor: wordReflow
-                              ? theme.cardAlt
-                              : '#F4F4F5',
+                            borderColor: wordReflow ? theme.border : '#E4E4E7',
                           },
                         ]}
                       >
-                        {sec.table.headers.map((h, i) => (
-                          <Text
-                            key={i}
-                            style={[
-                              styles.wordTableHeaderCell,
-                              { color: wordReflow ? theme.text : '#09090B' },
-                            ]}
-                          >
-                            {h}
-                          </Text>
-                        ))}
-                      </View>
-                      {sec.table.rows.map((r, rIdx) => (
                         <View
-                          key={rIdx}
                           style={[
-                            styles.wordTableRow,
+                            styles.wordTableHeader,
                             {
-                              borderTopColor: wordReflow
-                                ? theme.border
-                                : '#E4E4E7',
+                              backgroundColor: wordReflow
+                                ? theme.cardAlt
+                                : '#F4F4F5',
                             },
                           ]}
                         >
-                          {r.map((cell, cIdx) => (
-                            <Text
-                              key={cIdx}
-                              style={[
-                                styles.wordTableCell,
-                                {
-                                  color: wordReflow
-                                    ? theme.subtext
-                                    : '#27272A',
-                                },
-                              ]}
-                            >
-                              {cell}
-                            </Text>
-                          ))}
+                          {sec.table.headers.map((h, i) =>
+                            isEditing ? (
+                              <TextInput
+                                key={i}
+                                value={h}
+                                onChangeText={(txt) =>
+                                  updateWordData((w) => ({
+                                    ...w,
+                                    sections: w.sections.map((s, idx) =>
+                                      idx === sIdx && s.table
+                                        ? {
+                                            ...s,
+                                            table: {
+                                              ...s.table,
+                                              headers: s.table.headers.map(
+                                                (hd, hIdx) =>
+                                                  hIdx === i ? txt : hd
+                                              ),
+                                            },
+                                          }
+                                        : s
+                                    ),
+                                  }))
+                                }
+                                style={[
+                                  styles.wordTableHeaderCell,
+                                  {
+                                    color: wordReflow ? theme.text : '#09090B',
+                                    borderRightWidth: 1,
+                                    borderRightColor: wordReflow
+                                      ? theme.border
+                                      : '#E4E4E7',
+                                  },
+                                ]}
+                              />
+                            ) : (
+                              <Text
+                                key={i}
+                                style={[
+                                  styles.wordTableHeaderCell,
+                                  {
+                                    color: wordReflow ? theme.text : '#09090B',
+                                  },
+                                ]}
+                              >
+                                {h}
+                              </Text>
+                            )
+                          )}
                         </View>
-                      ))}
-                    </View>
-                  </ScrollView>
+                        {sec.table.rows.map((r, rIdx) => (
+                          <View
+                            key={rIdx}
+                            style={[
+                              styles.wordTableRow,
+                              {
+                                borderTopColor: wordReflow
+                                  ? theme.border
+                                  : '#E4E4E7',
+                              },
+                            ]}
+                          >
+                            {r.map((cell, cIdx) =>
+                              isEditing ? (
+                                <TextInput
+                                  key={cIdx}
+                                  value={cell}
+                                  onChangeText={(txt) =>
+                                    updateWordData((w) => ({
+                                      ...w,
+                                      sections: w.sections.map((s, idx) =>
+                                        idx === sIdx && s.table
+                                          ? {
+                                              ...s,
+                                              table: {
+                                                ...s.table,
+                                                rows: s.table.rows.map(
+                                                  (row, rrIdx) =>
+                                                    rrIdx === rIdx
+                                                      ? row.map((cl, ccIdx) =>
+                                                          ccIdx === cIdx
+                                                            ? txt
+                                                            : cl
+                                                        )
+                                                      : row
+                                                ),
+                                              },
+                                            }
+                                          : s
+                                      ),
+                                    }))
+                                  }
+                                  style={[
+                                    styles.wordTableCell,
+                                    {
+                                      color: wordReflow
+                                        ? theme.text
+                                        : '#27272A',
+                                      borderRightWidth: 1,
+                                      borderRightColor: wordReflow
+                                        ? theme.border
+                                        : '#E4E4E7',
+                                    },
+                                  ]}
+                                />
+                              ) : (
+                                <Text
+                                  key={cIdx}
+                                  style={[
+                                    styles.wordTableCell,
+                                    {
+                                      color: wordReflow
+                                        ? theme.subtext
+                                        : '#27272A',
+                                    },
+                                  ]}
+                                >
+                                  {cell}
+                                </Text>
+                              )
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    </ScrollView>
+
+                    {isEditing && (
+                      <TouchableOpacity
+                        onPress={() =>
+                          updateWordData((w) => ({
+                            ...w,
+                            sections: w.sections.map((s, idx) =>
+                              idx === sIdx && s.table
+                                ? {
+                                    ...s,
+                                    table: {
+                                      ...s.table,
+                                      rows: [
+                                        ...s.table.rows,
+                                        s.table.headers.map(() => 'New cell'),
+                                      ],
+                                    },
+                                  }
+                                : s
+                            ),
+                          }))
+                        }
+                        style={[
+                          styles.addBlockBtn,
+                          {
+                            borderColor: wordReflow ? theme.border : '#D4D4D8',
+                            marginTop: 6,
+                          },
+                        ]}
+                      >
+                        <Feather name="plus" size={12} color="#2563EB" />
+                        <Text
+                          style={[styles.addBlockBtnText, { color: '#2563EB' }]}
+                        >
+                          Add Table Row
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 )}
               </View>
             ))}
+
+            {isEditing && (
+              <TouchableOpacity
+                onPress={() =>
+                  updateWordData((w) => ({
+                    ...w,
+                    sections: [
+                      ...w.sections,
+                      {
+                        id: `sec-${Date.now()}`,
+                        heading: `${w.sections.length + 1}. New Document Section`,
+                        level: 2,
+                        paragraphs: ['Enter new section content here...'],
+                      },
+                    ],
+                  }))
+                }
+                style={[
+                  styles.addBlockBtn,
+                  {
+                    borderColor: '#2563EB',
+                    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                    marginTop: 4,
+                  },
+                ]}
+              >
+                <Feather name="plus-circle" size={13} color="#2563EB" />
+                <Text style={[styles.addBlockBtnText, { color: '#2563EB' }]}>
+                  Add New Document Section
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {showWordComments && file.wordData.comments && (
@@ -1319,19 +2480,50 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       )}
 
       {/* =====================================================================
-          ENGINE 3: MS EXCEL (.XLSX / .XLS / .CSV)
+          ENGINE 3: MS EXCEL (.XLSX / .XLS / .CSV) — LIVE GRID & FORMULA EDITOR
       ===================================================================== */}
       {file.category === 'excel' && file.excelData && (
         <View style={styles.engineStack}>
           {(() => {
-            const sheet = file.excelData[activeSheetIdx] || file.excelData[0];
+            const sheetIdx = Math.min(
+              activeSheetIdx,
+              file.excelData.length - 1
+            );
+            const sheet = file.excelData[sheetIdx] || file.excelData[0];
             const [rIdxStr, cIdxStr] = selectedCellCoord.split('-');
             const rIdx = parseInt(rIdxStr, 10) || 0;
             const cIdx = parseInt(cIdxStr, 10) || 0;
             const cellAddr = `${String.fromCharCode(65 + cIdx)}${rIdx + 2}`;
-            const formulaVal =
-              sheet.formulas?.[selectedCellCoord] ||
-              String(sheet.rows?.[rIdx]?.[cIdx] ?? '');
+            const currentCellVal = String(sheet.rows?.[rIdx]?.[cIdx] ?? '');
+            const currentFormulaOrVal =
+              sheet.formulas?.[selectedCellCoord] || currentCellVal;
+
+            const handleCellChange = (
+              targetRow: number,
+              targetCol: number,
+              newVal: string
+            ) => {
+              const coordKey = `${targetRow}-${targetCol}`;
+              updateExcelData((sheets) =>
+                sheets.map((s, sIdx) => {
+                  if (sIdx !== sheetIdx) return s;
+                  const nextRows = s.rows.map((r, rr) =>
+                    rr === targetRow
+                      ? r.map((c, cc) => (cc === targetCol ? newVal : c))
+                      : r
+                  );
+                  const nextFormulas = { ...(s.formulas || {}) };
+                  if (newVal.startsWith('=')) {
+                    nextFormulas[coordKey] = newVal;
+                  }
+                  return {
+                    ...s,
+                    rows: nextRows,
+                    formulas: nextFormulas,
+                  };
+                })
+              );
+            };
 
             const rowsToRender = excelSearch.trim()
               ? sheet.rows.filter((r) =>
@@ -1358,26 +2550,93 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           },
                         ]}
                       >
-                        <Text
-                          numberOfLines={1}
-                          style={[styles.kpiLabel, { color: theme.muted }]}
-                        >
-                          {m.label}
-                        </Text>
-                        <Text style={[styles.kpiValue, { color: theme.text }]}>
-                          {m.value}
-                        </Text>
-                        <Text
-                          style={[styles.kpiDelta, { color: theme.success }]}
-                        >
-                          {m.delta}
-                        </Text>
+                        {isEditing ? (
+                          <View style={{ gap: 4 }}>
+                            <TextInput
+                              value={m.label}
+                              onChangeText={(txt) =>
+                                updateExcelData((sheets) =>
+                                  sheets.map((s, sIdx) =>
+                                    sIdx === sheetIdx && s.summaryMetrics
+                                      ? {
+                                          ...s,
+                                          summaryMetrics: s.summaryMetrics.map(
+                                            (sm, mIdx) =>
+                                              mIdx === i
+                                                ? { ...sm, label: txt }
+                                                : sm
+                                          ),
+                                        }
+                                      : s
+                                  )
+                                )
+                              }
+                              style={[
+                                styles.inlineEditInputSm,
+                                {
+                                  color: theme.muted,
+                                  borderColor: theme.border,
+                                },
+                              ]}
+                            />
+                            <TextInput
+                              value={m.value}
+                              onChangeText={(txt) =>
+                                updateExcelData((sheets) =>
+                                  sheets.map((s, sIdx) =>
+                                    sIdx === sheetIdx && s.summaryMetrics
+                                      ? {
+                                          ...s,
+                                          summaryMetrics: s.summaryMetrics.map(
+                                            (sm, mIdx) =>
+                                              mIdx === i
+                                                ? { ...sm, value: txt }
+                                                : sm
+                                          ),
+                                        }
+                                      : s
+                                  )
+                                )
+                              }
+                              style={[
+                                styles.inlineEditInputSm,
+                                {
+                                  color: theme.text,
+                                  borderColor: theme.border,
+                                  fontWeight: '700',
+                                },
+                              ]}
+                            />
+                          </View>
+                        ) : (
+                          <>
+                            <Text
+                              numberOfLines={1}
+                              style={[styles.kpiLabel, { color: theme.muted }]}
+                            >
+                              {m.label}
+                            </Text>
+                            <Text
+                              style={[styles.kpiValue, { color: theme.text }]}
+                            >
+                              {m.value}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.kpiDelta,
+                                { color: theme.success },
+                              ]}
+                            >
+                              {m.delta}
+                            </Text>
+                          </>
+                        )}
                       </View>
                     ))}
                   </View>
                 )}
 
-                {/* Formula Inspector & Row Filter */}
+                {/* Always-Live Editable Formula & Cell Bar + Grid Structure Actions */}
                 <View
                   style={[
                     styles.controlBarCard,
@@ -1407,36 +2666,124 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     <Text style={[styles.fxLabel, { color: theme.muted }]}>
                       fx
                     </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.formulaText, { color: theme.text }]}
-                    >
-                      {formulaVal}
-                    </Text>
+                    <TextInput
+                      value={currentFormulaOrVal}
+                      onChangeText={(txt) => handleCellChange(rIdx, cIdx, txt)}
+                      placeholder="Edit selected cell value or =FORMULA..."
+                      placeholderTextColor={theme.muted}
+                      style={[
+                        styles.liveFormulaInput,
+                        {
+                          color: theme.text,
+                          backgroundColor: theme.bg,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    />
                   </View>
 
-                  <View
-                    style={[
-                      styles.sheetSearchBox,
-                      {
-                        backgroundColor: theme.bg,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                  >
-                    <Feather
-                      name="search"
-                      size={13}
-                      color={theme.muted}
-                      style={{ marginRight: 8 }}
-                    />
-                    <TextInput
-                      value={excelSearch}
-                      onChangeText={setExcelSearch}
-                      placeholder="Filter rows..."
-                      placeholderTextColor={theme.muted}
-                      style={[styles.searchInput, { color: theme.text }]}
-                    />
+                  <View style={styles.toolbarWrapRow}>
+                    <View
+                      style={[
+                        styles.sheetSearchBox,
+                        {
+                          flex: 1,
+                          minWidth: 160,
+                          backgroundColor: theme.bg,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    >
+                      <Feather
+                        name="search"
+                        size={13}
+                        color={theme.muted}
+                        style={{ marginRight: 8 }}
+                      />
+                      <TextInput
+                        value={excelSearch}
+                        onChangeText={setExcelSearch}
+                        placeholder="Filter rows..."
+                        placeholderTextColor={theme.muted}
+                        style={[styles.searchInput, { color: theme.text }]}
+                      />
+                    </View>
+
+                    <View style={styles.rowCenterGap}>
+                      <TouchableOpacity
+                        activeOpacity={0.78}
+                        onPress={() => {
+                          updateExcelData((sheets) =>
+                            sheets.map((s, sIdx) =>
+                              sIdx === sheetIdx
+                                ? {
+                                    ...s,
+                                    rows: [
+                                      ...s.rows,
+                                      s.columns.map((_, colI) =>
+                                        colI === 0
+                                          ? `Item ${s.rows.length + 1}`
+                                          : '0'
+                                      ),
+                                    ],
+                                  }
+                                : s
+                            )
+                          );
+                          setSelectedCellCoord(`${sheet.rows.length}-0`);
+                          onShowToast('Added new row to sheet');
+                        }}
+                        style={[
+                          styles.toolBtnSm,
+                          {
+                            backgroundColor: theme.cardAlt,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      >
+                        <Feather name="plus" size={12} color={theme.text} />
+                        <Text
+                          style={[styles.toolBtnSmText, { color: theme.text }]}
+                        >
+                          Row
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        activeOpacity={0.78}
+                        onPress={() => {
+                          updateExcelData((sheets) =>
+                            sheets.map((s, sIdx) =>
+                              sIdx === sheetIdx
+                                ? {
+                                    ...s,
+                                    columns: [
+                                      ...s.columns,
+                                      `Col ${s.columns.length + 1}`,
+                                    ],
+                                    rows: s.rows.map((r) => [...r, '-']),
+                                  }
+                                : s
+                            )
+                          );
+                          onShowToast('Added new column to sheet');
+                        }}
+                        style={[
+                          styles.toolBtnSm,
+                          {
+                            backgroundColor: theme.cardAlt,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      >
+                        <Feather name="plus" size={12} color={theme.text} />
+                        <Text
+                          style={[styles.toolBtnSmText, { color: theme.text }]}
+                        >
+                          Column
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 </View>
 
@@ -1446,7 +2793,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     styles.sheetTableOuter,
                     {
                       backgroundColor: theme.card,
-                      borderColor: theme.border,
+                      borderColor: isEditing ? theme.accent : theme.border,
                     },
                   ]}
                 >
@@ -1484,15 +2831,39 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                               { borderRightColor: theme.border },
                             ]}
                           >
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                styles.excelHeaderCellText,
-                                { color: theme.text },
-                              ]}
-                            >
-                              {String.fromCharCode(65 + colIndex)} • {col}
-                            </Text>
+                            {isEditing ? (
+                              <TextInput
+                                value={col}
+                                onChangeText={(txt) =>
+                                  updateExcelData((sheets) =>
+                                    sheets.map((s, sIdx) =>
+                                      sIdx === sheetIdx
+                                        ? {
+                                            ...s,
+                                            columns: s.columns.map((c, cI) =>
+                                              cI === colIndex ? txt : c
+                                            ),
+                                          }
+                                        : s
+                                    )
+                                  )
+                                }
+                                style={[
+                                  styles.excelHeaderCellText,
+                                  { color: theme.text, padding: 0 },
+                                ]}
+                              />
+                            ) : (
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.excelHeaderCellText,
+                                  { color: theme.text },
+                                ]}
+                              >
+                                {String.fromCharCode(65 + colIndex)} • {col}
+                              </Text>
+                            )}
                           </View>
                         ))}
                       </View>
@@ -1550,20 +2921,45 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                                     },
                                   ]}
                                 >
-                                  <Text
-                                    numberOfLines={1}
-                                    style={{
-                                      color: theme.text,
-                                      fontWeight:
-                                        isTotal || colIndex === 0
-                                          ? '600'
-                                          : '400',
-                                      fontSize: 11.5,
-                                    }}
-                                  >
-                                    {String(row[colIndex] ?? '')}
-                                    {hasFormula ? ' ƒ' : ''}
-                                  </Text>
+                                  {isEditing || isSelected ? (
+                                    <TextInput
+                                      value={String(row[colIndex] ?? '')}
+                                      onFocus={() =>
+                                        setSelectedCellCoord(coord)
+                                      }
+                                      onChangeText={(txt) =>
+                                        handleCellChange(
+                                          rowIndex,
+                                          colIndex,
+                                          txt
+                                        )
+                                      }
+                                      style={{
+                                        color: theme.text,
+                                        fontWeight:
+                                          isTotal || colIndex === 0
+                                            ? '600'
+                                            : '400',
+                                        fontSize: 11.5,
+                                        padding: 0,
+                                      }}
+                                    />
+                                  ) : (
+                                    <Text
+                                      numberOfLines={1}
+                                      style={{
+                                        color: theme.text,
+                                        fontWeight:
+                                          isTotal || colIndex === 0
+                                            ? '600'
+                                            : '400',
+                                        fontSize: 11.5,
+                                      }}
+                                    >
+                                      {String(row[colIndex] ?? '')}
+                                      {hasFormula ? ' ƒ' : ''}
+                                    </Text>
+                                  )}
                                 </TouchableOpacity>
                               );
                             })}
@@ -1574,14 +2970,14 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   </ScrollView>
                 </View>
 
-                {/* Sheet Tabs */}
+                {/* Sheet Tabs + Add Sheet */}
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{ gap: 6 }}
                 >
                   {file.excelData.map((s, idx) => {
-                    const active = activeSheetIdx === idx;
+                    const active = sheetIdx === idx;
                     return (
                       <TouchableOpacity
                         key={idx}
@@ -1618,6 +3014,43 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       </TouchableOpacity>
                     );
                   })}
+
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => {
+                      const nextIdx = file.excelData!.length;
+                      updateExcelData((sheets) => [
+                        ...sheets,
+                        {
+                          name: `Sheet ${nextIdx + 1}`,
+                          columns: ['Metric', 'Q1', 'Q2', 'Status'],
+                          rows: [
+                            ['Revenue', '$120K', '$145K', 'Active'],
+                            ['Operating Margin', '28%', '32%', 'Verified'],
+                          ],
+                        },
+                      ]);
+                      setActiveSheetIdx(nextIdx);
+                      setSelectedCellCoord('0-0');
+                      onShowToast(`Created Sheet ${nextIdx + 1}`);
+                    }}
+                    style={[
+                      styles.filterModeBtn,
+                      {
+                        backgroundColor: theme.cardAlt,
+                        borderColor: theme.border,
+                        flexDirection: 'row',
+                        gap: 4,
+                      },
+                    ]}
+                  >
+                    <Feather name="plus" size={12} color={theme.text} />
+                    <Text
+                      style={[styles.filterModeBtnText, { color: theme.text }]}
+                    >
+                      New Sheet
+                    </Text>
+                  </TouchableOpacity>
                 </ScrollView>
               </>
             );
@@ -1626,12 +3059,25 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       )}
 
       {/* =====================================================================
-          ENGINE 4: MS POWERPOINT (.PPTX / .PPT / .KEY)
+          ENGINE 4: MS POWERPOINT (.PPTX / .PPT / .KEY) — LIVE SLIDE EDITOR
       ===================================================================== */}
       {file.category === 'pptx' && file.pptxData && (
         <View style={styles.engineStack}>
           {(() => {
-            const slide = file.pptxData[activeSlideIdx] || file.pptxData[0];
+            const slideIdx = Math.min(
+              activeSlideIdx,
+              file.pptxData.length - 1
+            );
+            const slide = file.pptxData[slideIdx] || file.pptxData[0];
+
+            const updateCurrentSlide = (
+              patch: Partial<typeof slide>
+            ) => {
+              updatePptxData((slides) =>
+                slides.map((s, i) => (i === slideIdx ? { ...s, ...patch } : s))
+              );
+            };
+
             return (
               <>
                 <View
@@ -1639,50 +3085,221 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     styles.pptStage,
                     {
                       backgroundColor: theme.card,
-                      borderColor: theme.border,
+                      borderColor: isEditing ? theme.accent : theme.border,
                       padding: isCompact ? 14 : 20,
                     },
                   ]}
                 >
                   <View style={styles.rowBetween}>
-                    <Text style={[styles.pptKicker, { color: theme.muted }]}>
-                      {slide.kicker}
-                    </Text>
-                    <Text style={[styles.pptKicker, { color: theme.muted }]}>
-                      0{slide.slideNumber} / 0{file.pptxData.length}
-                    </Text>
+                    {isEditing ? (
+                      <TextInput
+                        value={slide.kicker}
+                        onChangeText={(txt) =>
+                          updateCurrentSlide({ kicker: txt })
+                        }
+                        style={[
+                          styles.inlineEditInputSm,
+                          {
+                            color: theme.muted,
+                            borderColor: theme.border,
+                            minWidth: 160,
+                          },
+                        ]}
+                        placeholder="Slide Kicker..."
+                      />
+                    ) : (
+                      <Text style={[styles.pptKicker, { color: theme.muted }]}>
+                        {slide.kicker}
+                      </Text>
+                    )}
+
+                    <View style={styles.rowCenterGap}>
+                      <TouchableOpacity
+                        onPress={toggleEditMode}
+                        style={[
+                          styles.toolBtnSm,
+                          {
+                            backgroundColor: isEditing
+                              ? theme.accent
+                              : theme.cardAlt,
+                            borderColor: isEditing
+                              ? theme.accent
+                              : theme.border,
+                          },
+                        ]}
+                      >
+                        <Feather
+                          name="edit-2"
+                          size={11}
+                          color={isEditing ? '#FFFFFF' : theme.text}
+                        />
+                        <Text
+                          style={[
+                            styles.toolBtnSmText,
+                            { color: isEditing ? '#FFFFFF' : theme.text },
+                          ]}
+                        >
+                          {isEditing ? 'Editing Slide' : 'Edit Slide'}
+                        </Text>
+                      </TouchableOpacity>
+                      <Text style={[styles.pptKicker, { color: theme.muted }]}>
+                        0{slide.slideNumber} / 0{file.pptxData.length}
+                      </Text>
+                    </View>
                   </View>
 
                   <View style={{ marginVertical: 16 }}>
-                    <Text style={[styles.pptTitle, { color: theme.text }]}>
-                      {slide.title}
-                    </Text>
-                    <Text
-                      style={[styles.pptSubtitle, { color: theme.subtext }]}
-                    >
-                      {slide.subtitle}
-                    </Text>
+                    {isEditing ? (
+                      <View style={{ gap: 8 }}>
+                        <Text
+                          style={[
+                            styles.fieldEditLabel,
+                            { color: theme.muted },
+                          ]}
+                        >
+                          SLIDE TITLE &amp; SUBTITLE
+                        </Text>
+                        <TextInput
+                          value={slide.title}
+                          onChangeText={(txt) =>
+                            updateCurrentSlide({ title: txt })
+                          }
+                          style={[
+                            styles.inlineEditInput,
+                            {
+                              color: theme.text,
+                              borderColor: theme.border,
+                              fontWeight: '700',
+                              fontSize: 16,
+                            },
+                          ]}
+                          placeholder="Slide Headline..."
+                        />
+                        <TextInput
+                          value={slide.subtitle}
+                          onChangeText={(txt) =>
+                            updateCurrentSlide({ subtitle: txt })
+                          }
+                          style={[
+                            styles.inlineEditInputSm,
+                            {
+                              color: theme.subtext,
+                              borderColor: theme.border,
+                            },
+                          ]}
+                          placeholder="Slide Subtitle..."
+                        />
 
-                    <View style={{ marginTop: 14, gap: 8 }}>
-                      {slide.bullets.map((b, i) => (
-                        <View key={i} style={styles.rowCenter}>
-                          <View
-                            style={[
-                              styles.pptBulletDot,
-                              { backgroundColor: theme.text },
-                            ]}
-                          />
+                        <Text
+                          style={[
+                            styles.fieldEditLabel,
+                            { color: theme.muted, marginTop: 6 },
+                          ]}
+                        >
+                          SLIDE BULLET POINTS
+                        </Text>
+                        {slide.bullets.map((b, bIdx) => (
+                          <View key={bIdx} style={styles.editKeyTermRow}>
+                            <TextInput
+                              value={b}
+                              onChangeText={(txt) =>
+                                updateCurrentSlide({
+                                  bullets: slide.bullets.map((item, i) =>
+                                    i === bIdx ? txt : item
+                                  ),
+                                })
+                              }
+                              style={[
+                                styles.inlineEditInputSm,
+                                {
+                                  flex: 1,
+                                  color: theme.text,
+                                  borderColor: theme.border,
+                                },
+                              ]}
+                            />
+                            {slide.bullets.length > 1 && (
+                              <TouchableOpacity
+                                onPress={() =>
+                                  updateCurrentSlide({
+                                    bullets: slide.bullets.filter(
+                                      (_, i) => i !== bIdx
+                                    ),
+                                  })
+                                }
+                                style={styles.deleteIconBtn}
+                              >
+                                <Feather
+                                  name="trash-2"
+                                  size={13}
+                                  color="#EF4444"
+                                />
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        ))}
+
+                        <TouchableOpacity
+                          onPress={() =>
+                            updateCurrentSlide({
+                              bullets: [
+                                ...slide.bullets,
+                                'New key presentation takeaway...',
+                              ],
+                            })
+                          }
+                          style={[
+                            styles.addBlockBtn,
+                            { borderColor: theme.border },
+                          ]}
+                        >
+                          <Feather name="plus" size={12} color={theme.text} />
                           <Text
                             style={[
-                              styles.pptBulletText,
-                              { color: theme.subtext },
+                              styles.addBlockBtnText,
+                              { color: theme.text },
                             ]}
                           >
-                            {b}
+                            Add Bullet Point
                           </Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <>
+                        <Text style={[styles.pptTitle, { color: theme.text }]}>
+                          {slide.title}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.pptSubtitle,
+                            { color: theme.subtext },
+                          ]}
+                        >
+                          {slide.subtitle}
+                        </Text>
+
+                        <View style={{ marginTop: 14, gap: 8 }}>
+                          {slide.bullets.map((b, i) => (
+                            <View key={i} style={styles.rowCenter}>
+                              <View
+                                style={[
+                                  styles.pptBulletDot,
+                                  { backgroundColor: theme.text },
+                                ]}
+                              />
+                              <Text
+                                style={[
+                                  styles.pptBulletText,
+                                  { color: theme.subtext },
+                                ]}
+                              >
+                                {b}
+                              </Text>
+                            </View>
+                          ))}
                         </View>
-                      ))}
-                    </View>
+                      </>
+                    )}
                   </View>
 
                   <View
@@ -1692,26 +3309,45 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       { borderTopColor: theme.border },
                     ]}
                   >
-                    <View
-                      style={[
-                        styles.pptMetricBadge,
-                        {
-                          backgroundColor: theme.cardAlt,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          fontFamily: MONO_FONT,
-                          color: theme.text,
-                          fontSize: 10.5,
-                          fontWeight: '600',
-                        }}
+                    {isEditing ? (
+                      <TextInput
+                        value={slide.metricBadge}
+                        onChangeText={(txt) =>
+                          updateCurrentSlide({ metricBadge: txt })
+                        }
+                        style={[
+                          styles.inlineEditInputSm,
+                          {
+                            color: theme.text,
+                            borderColor: theme.border,
+                            minWidth: 140,
+                          },
+                        ]}
+                        placeholder="Metric Badge..."
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.pptMetricBadge,
+                          {
+                            backgroundColor: theme.cardAlt,
+                            borderColor: theme.border,
+                          },
+                        ]}
                       >
-                        {slide.metricBadge}
-                      </Text>
-                    </View>
+                        <Text
+                          style={{
+                            fontFamily: MONO_FONT,
+                            color: theme.text,
+                            fontSize: 10.5,
+                            fontWeight: '600',
+                          }}
+                        >
+                          {slide.metricBadge}
+                        </Text>
+                      </View>
+                    )}
+
                     <View style={styles.rowCenterGap}>
                       <TouchableOpacity
                         onPress={() =>
@@ -1755,13 +3391,14 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   </View>
                 </View>
 
+                {/* Slide Filmstrip + Add/Delete Slide */}
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 8 }}
+                  contentContainerStyle={{ gap: 8, alignItems: 'center' }}
                 >
                   {file.pptxData.map((s, idx) => {
-                    const active = activeSlideIdx === idx;
+                    const active = slideIdx === idx;
                     return (
                       <TouchableOpacity
                         key={idx}
@@ -1777,16 +3414,35 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           },
                         ]}
                       >
-                        <Text
-                          style={{
-                            fontFamily: MONO_FONT,
-                            color: active ? theme.text : theme.muted,
-                            fontSize: 10,
-                            fontWeight: '600',
-                          }}
-                        >
-                          SLIDE 0{s.slideNumber}
-                        </Text>
+                        <View style={styles.rowBetween}>
+                          <Text
+                            style={{
+                              fontFamily: MONO_FONT,
+                              color: active ? theme.text : theme.muted,
+                              fontSize: 10,
+                              fontWeight: '600',
+                            }}
+                          >
+                            SLIDE 0{idx + 1}
+                          </Text>
+                          {isEditing && file.pptxData!.length > 1 && (
+                            <TouchableOpacity
+                              onPress={() => {
+                                updatePptxData((slides) =>
+                                  slides
+                                    .filter((_, i) => i !== idx)
+                                    .map((sl, i) => ({
+                                      ...sl,
+                                      slideNumber: i + 1,
+                                    }))
+                                );
+                                setActiveSlideIdx(Math.max(0, idx - 1));
+                              }}
+                            >
+                              <Feather name="x" size={12} color="#EF4444" />
+                            </TouchableOpacity>
+                          )}
+                        </View>
                         <Text
                           numberOfLines={1}
                           style={{
@@ -1801,9 +3457,51 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       </TouchableOpacity>
                     );
                   })}
+
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => {
+                      const nextNum = file.pptxData!.length + 1;
+                      updatePptxData((slides) => [
+                        ...slides,
+                        {
+                          slideNumber: nextNum,
+                          layout: 'metrics',
+                          kicker: `SLIDE 0${nextNum} // EXECUTIVE DECK`,
+                          title: `New Slide ${nextNum} Headline`,
+                          subtitle: 'Key strategic summary and milestone metrics',
+                          bullets: [
+                            'Primary initiative milestone completed ahead of schedule',
+                            'Updated target metrics verified across all regions',
+                          ],
+                          metricBadge: 'NEW SLIDE',
+                          speakerNotes:
+                            'Enter presenter teleprompter notes for this slide...',
+                          accentGradient: '',
+                        },
+                      ]);
+                      setActiveSlideIdx(nextNum - 1);
+                      setIsEditing(true);
+                      onShowToast(`Added Slide ${nextNum}`);
+                    }}
+                    style={[
+                      styles.addPageThumbBtn,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: theme.cardAlt,
+                      },
+                    ]}
+                  >
+                    <Feather name="plus" size={14} color={theme.text} />
+                    <Text
+                      style={[styles.addBlockBtnText, { color: theme.text }]}
+                    >
+                      New Slide
+                    </Text>
+                  </TouchableOpacity>
                 </ScrollView>
 
-                {showSpeakerNotes && (
+                {(showSpeakerNotes || isEditing) && (
                   <View
                     style={[
                       styles.controlBarCard,
@@ -1822,24 +3520,45 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       >
                         SPEAKER TELEPROMPTER NOTES
                       </Text>
-                      <TouchableOpacity
-                        onPress={() => setShowSpeakerNotes(false)}
-                      >
-                        <Text style={{ color: theme.subtext, fontSize: 11 }}>
-                          Hide
-                        </Text>
-                      </TouchableOpacity>
+                      {!isEditing && (
+                        <TouchableOpacity
+                          onPress={() => setShowSpeakerNotes(false)}
+                        >
+                          <Text style={{ color: theme.subtext, fontSize: 11 }}>
+                            Hide
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
-                    <Text
-                      style={{
-                        color: theme.subtext,
-                        fontSize: 12,
-                        marginTop: 6,
-                        lineHeight: 18,
-                      }}
-                    >
-                      {slide.speakerNotes}
-                    </Text>
+                    {isEditing ? (
+                      <TextInput
+                        multiline
+                        value={slide.speakerNotes}
+                        onChangeText={(txt) =>
+                          updateCurrentSlide({ speakerNotes: txt })
+                        }
+                        style={[
+                          styles.inlineEditMultiline,
+                          {
+                            color: theme.text,
+                            borderColor: theme.border,
+                            marginTop: 8,
+                          },
+                        ]}
+                        placeholder="Speaker notes..."
+                      />
+                    ) : (
+                      <Text
+                        style={{
+                          color: theme.subtext,
+                          fontSize: 12,
+                          marginTop: 6,
+                          lineHeight: 18,
+                        }}
+                      >
+                        {slide.speakerNotes}
+                      </Text>
+                    )}
                   </View>
                 )}
               </>
@@ -1849,23 +3568,64 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       )}
 
       {/* =====================================================================
-          ENGINE 5: VECTOR ARTBOARD (.CANVA / .SVG / .FIG)
+          ENGINE 5: VECTOR ARTBOARD (.CANVA / .SVG / .FIG) — LIVE VECTOR EDITOR
       ===================================================================== */}
       {file.category === 'canva' && file.canvaData && (
         <View style={styles.engineStack}>
           <View
             style={[
               styles.canvaStage,
-              { backgroundColor: theme.card, borderColor: theme.border },
+              {
+                backgroundColor: theme.card,
+                borderColor: isEditing ? theme.accent : theme.border,
+              },
             ]}
           >
             <View style={styles.rowBetween}>
-              <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                {file.canvaData.dimensions}
-              </Text>
-              <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                VECTOR CANVAS
-              </Text>
+              {isEditing ? (
+                <TextInput
+                  value={file.canvaData.dimensions}
+                  onChangeText={(txt) =>
+                    updateCanvaData((c) => ({ ...c, dimensions: txt }))
+                  }
+                  style={[
+                    styles.inlineEditInputSm,
+                    {
+                      color: theme.muted,
+                      borderColor: theme.border,
+                      minWidth: 160,
+                    },
+                  ]}
+                />
+              ) : (
+                <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
+                  {file.canvaData.dimensions}
+                </Text>
+              )}
+              <TouchableOpacity
+                onPress={toggleEditMode}
+                style={[
+                  styles.toolBtnSm,
+                  {
+                    backgroundColor: isEditing ? theme.accent : theme.cardAlt,
+                    borderColor: isEditing ? theme.accent : theme.border,
+                  },
+                ]}
+              >
+                <Feather
+                  name="edit-2"
+                  size={11}
+                  color={isEditing ? '#FFFFFF' : theme.text}
+                />
+                <Text
+                  style={[
+                    styles.toolBtnSmText,
+                    { color: isEditing ? '#FFFFFF' : theme.text },
+                  ]}
+                >
+                  {isEditing ? 'Editing Canvas' : 'Edit Canvas'}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             <View
@@ -1878,35 +3638,94 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                 },
               ]}
             >
-              {!hiddenLayers['layer-1'] && (
-                <Text style={[styles.canvaHeadline, { color: theme.text }]}>
-                  {file.canvaData.headline}
-                </Text>
-              )}
-              {!hiddenLayers['layer-2'] && (
-                <Text
-                  style={[styles.canvaSubheadline, { color: theme.subtext }]}
-                >
-                  {file.canvaData.subheadline}
-                </Text>
-              )}
-              {!hiddenLayers['layer-4'] && (
-                <View
-                  style={[
-                    styles.canvaCtaPill,
-                    { backgroundColor: theme.primaryBg },
-                  ]}
-                >
+              {isEditing ? (
+                <View style={{ gap: 8 }}>
                   <Text
-                    style={{
-                      color: theme.primaryText,
-                      fontWeight: '600',
-                      fontSize: 12,
-                    }}
+                    style={[styles.fieldEditLabel, { color: theme.muted }]}
                   >
-                    {file.canvaData.ctaText}
+                    HEADLINE, SUBHEADLINE &amp; CTA BUTTON
                   </Text>
+                  <TextInput
+                    value={file.canvaData.headline}
+                    onChangeText={(txt) =>
+                      updateCanvaData((c) => ({ ...c, headline: txt }))
+                    }
+                    style={[
+                      styles.inlineEditInput,
+                      {
+                        color: theme.text,
+                        borderColor: theme.border,
+                        fontWeight: '700',
+                      },
+                    ]}
+                    placeholder="Artboard Headline..."
+                  />
+                  <TextInput
+                    multiline
+                    value={file.canvaData.subheadline}
+                    onChangeText={(txt) =>
+                      updateCanvaData((c) => ({ ...c, subheadline: txt }))
+                    }
+                    style={[
+                      styles.inlineEditMultiline,
+                      {
+                        color: theme.subtext,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    placeholder="Artboard Subheadline..."
+                  />
+                  <TextInput
+                    value={file.canvaData.ctaText}
+                    onChangeText={(txt) =>
+                      updateCanvaData((c) => ({ ...c, ctaText: txt }))
+                    }
+                    style={[
+                      styles.inlineEditInputSm,
+                      {
+                        color: theme.text,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    placeholder="CTA Button Label..."
+                  />
                 </View>
+              ) : (
+                <>
+                  {!hiddenLayers['layer-1'] && (
+                    <Text style={[styles.canvaHeadline, { color: theme.text }]}>
+                      {file.canvaData.headline}
+                    </Text>
+                  )}
+                  {!hiddenLayers['layer-2'] && (
+                    <Text
+                      style={[
+                        styles.canvaSubheadline,
+                        { color: theme.subtext },
+                      ]}
+                    >
+                      {file.canvaData.subheadline}
+                    </Text>
+                  )}
+                  {!hiddenLayers['layer-4'] && (
+                    <View
+                      style={[
+                        styles.canvaCtaPill,
+                        { backgroundColor: theme.primaryBg },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: theme.primaryText,
+                          fontWeight: '600',
+                          fontSize: 12,
+                        }}
+                      >
+                        {file.canvaData.ctaText}
+                      </Text>
+                    </View>
+                  )}
+                </>
               )}
             </View>
           </View>
@@ -1926,9 +3745,9 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               COLOR TOKENS
             </Text>
             <View style={styles.swatchWrapRow}>
-              {file.canvaData.brandColors.map((hex) => (
+              {file.canvaData.brandColors.map((hex, idx) => (
                 <TouchableOpacity
-                  key={hex}
+                  key={`${hex}-${idx}`}
                   activeOpacity={0.78}
                   onPress={() => onShowToast(`Copied token ${hex}`)}
                   style={[
@@ -1966,22 +3785,15 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                 LAYER HIERARCHY ({file.canvaData.layers.length})
               </Text>
               <Text style={{ color: theme.subtext, fontSize: 11 }}>
-                Tap to toggle visibility
+                {isEditing ? 'Edit layer names & specs' : 'Tap to toggle visibility'}
               </Text>
             </View>
 
-            {file.canvaData.layers.map((layer) => {
+            {file.canvaData.layers.map((layer, lIdx) => {
               const isHidden = Boolean(hiddenLayers[layer.id]);
               return (
-                <TouchableOpacity
+                <View
                   key={layer.id}
-                  activeOpacity={0.78}
-                  onPress={() =>
-                    setHiddenLayers((prev) => ({
-                      ...prev,
-                      [layer.id]: !prev[layer.id],
-                    }))
-                  }
                   style={[
                     styles.layerItem,
                     {
@@ -1991,50 +3803,150 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     },
                   ]}
                 >
-                  <View style={styles.rowCenterFlex}>
-                    <View
-                      style={[
-                        styles.colorDot,
-                        { backgroundColor: layer.colorHex },
-                      ]}
-                    />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={{
-                          color: theme.text,
-                          fontSize: 12,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {layer.name}
-                      </Text>
-                      <Text
-                        style={{
-                          fontFamily: MONO_FONT,
-                          color: theme.muted,
-                          fontSize: 10,
-                          marginTop: 2,
-                        }}
-                      >
-                        {layer.detail}
-                      </Text>
+                  {isEditing ? (
+                    <View style={styles.editKeyTermRow}>
+                      <View
+                        style={[
+                          styles.colorDot,
+                          { backgroundColor: layer.colorHex },
+                        ]}
+                      />
+                      <TextInput
+                        value={layer.name}
+                        onChangeText={(txt) =>
+                          updateCanvaData((c) => ({
+                            ...c,
+                            layers: c.layers.map((l, i) =>
+                              i === lIdx ? { ...l, name: txt } : l
+                            ),
+                          }))
+                        }
+                        style={[
+                          styles.inlineEditInputSm,
+                          {
+                            flex: 1,
+                            color: theme.text,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      />
+                      <TextInput
+                        value={layer.detail}
+                        onChangeText={(txt) =>
+                          updateCanvaData((c) => ({
+                            ...c,
+                            layers: c.layers.map((l, i) =>
+                              i === lIdx ? { ...l, detail: txt } : l
+                            ),
+                          }))
+                        }
+                        style={[
+                          styles.inlineEditInputSm,
+                          {
+                            flex: 1,
+                            color: theme.subtext,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      />
+                      {file.canvaData!.layers.length > 1 && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            updateCanvaData((c) => ({
+                              ...c,
+                              layers: c.layers.filter((_, i) => i !== lIdx),
+                            }))
+                          }
+                          style={styles.deleteIconBtn}
+                        >
+                          <Feather name="trash-2" size={13} color="#EF4444" />
+                        </TouchableOpacity>
+                      )}
                     </View>
-                  </View>
-                  <Feather
-                    name={isHidden ? 'eye-off' : 'eye'}
-                    size={14}
-                    color={theme.subtext}
-                  />
-                </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.78}
+                      onPress={() =>
+                        setHiddenLayers((prev) => ({
+                          ...prev,
+                          [layer.id]: !prev[layer.id],
+                        }))
+                      }
+                      style={styles.rowBetweenFlex}
+                    >
+                      <View style={styles.rowCenterFlex}>
+                        <View
+                          style={[
+                            styles.colorDot,
+                            { backgroundColor: layer.colorHex },
+                          ]}
+                        />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              color: theme.text,
+                              fontSize: 12,
+                              fontWeight: '600',
+                            }}
+                          >
+                            {layer.name}
+                          </Text>
+                          <Text
+                            style={{
+                              fontFamily: MONO_FONT,
+                              color: theme.muted,
+                              fontSize: 10,
+                              marginTop: 2,
+                            }}
+                          >
+                            {layer.detail}
+                          </Text>
+                        </View>
+                      </View>
+                      <Feather
+                        name={isHidden ? 'eye-off' : 'eye'}
+                        size={14}
+                        color={theme.subtext}
+                      />
+                    </TouchableOpacity>
+                  )}
+                </View>
               );
             })}
+
+            {isEditing && (
+              <TouchableOpacity
+                onPress={() =>
+                  updateCanvaData((c) => ({
+                    ...c,
+                    layers: [
+                      ...c.layers,
+                      {
+                        id: `layer-${Date.now()}`,
+                        name: `Vector Node ${c.layers.length + 1}`,
+                        type: 'vector',
+                        detail: 'Custom SVG Path • 100% Opacity',
+                        colorHex: '#3B82F6',
+                        visible: true,
+                      },
+                    ],
+                  }))
+                }
+                style={[styles.addBlockBtn, { borderColor: theme.border }]}
+              >
+                <Feather name="plus" size={12} color={theme.text} />
+                <Text style={[styles.addBlockBtnText, { color: theme.text }]}>
+                  Add Vector Layer
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       )}
 
       {/* =====================================================================
-          ENGINE 6: ZIP ARCHIVES, CODE & BINARY HEX STREAM
+          ENGINE 6: ZIP ARCHIVES, CODE & BINARY STREAM — LIVE CODE EDITOR
       ===================================================================== */}
       {(file.category === 'archive' || file.category === 'code') &&
         file.codeData && (
@@ -2057,79 +3969,150 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     <Text
                       style={[styles.monoSectionLabel, { color: theme.muted }]}
                     >
-                      PK\x03\x04
+                      TAP FILE TO INSPECT / EDIT
                     </Text>
                   </View>
 
-                  {file.codeData.archiveEntries.map((entry) => (
-                    <TouchableOpacity
-                      key={entry.path}
-                      activeOpacity={0.78}
-                      onPress={() =>
-                        entry.previewText
-                          ? setSelectedArchivePreview(entry.previewText)
-                          : null
-                      }
-                      style={[
-                        styles.layerItem,
-                        {
-                          backgroundColor: theme.cardAlt,
-                          borderColor: theme.border,
-                        },
-                      ]}
-                    >
-                      <View style={styles.rowCenterFlex}>
-                        <Feather
-                          name="file-text"
-                          size={13}
-                          color={theme.subtext}
-                        />
+                  {file.codeData.archiveEntries.map((entry) => {
+                    const isSelected = selectedArchivePath === entry.path;
+                    return (
+                      <TouchableOpacity
+                        key={entry.path}
+                        activeOpacity={0.78}
+                        onPress={() =>
+                          setSelectedArchivePath(
+                            isSelected ? null : entry.path
+                          )
+                        }
+                        style={[
+                          styles.layerItem,
+                          {
+                            backgroundColor: isSelected
+                              ? theme.bg
+                              : theme.cardAlt,
+                            borderColor: isSelected
+                              ? theme.accent
+                              : theme.border,
+                          },
+                        ]}
+                      >
+                        <View style={styles.rowCenterFlex}>
+                          <Feather
+                            name="file-text"
+                            size={13}
+                            color={theme.subtext}
+                          />
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontFamily: MONO_FONT,
+                              color: theme.text,
+                              fontSize: 11.5,
+                              marginLeft: 8,
+                              flex: 1,
+                            }}
+                          >
+                            {entry.path}
+                          </Text>
+                        </View>
                         <Text
-                          numberOfLines={1}
                           style={{
                             fontFamily: MONO_FONT,
-                            color: theme.text,
-                            fontSize: 11.5,
-                            marginLeft: 8,
-                            flex: 1,
+                            color: theme.muted,
+                            fontSize: 10.5,
                           }}
                         >
-                          {entry.path}
+                          {entry.sizeBytes} B
                         </Text>
-                      </View>
-                      <Text
-                        style={{
-                          fontFamily: MONO_FONT,
-                          color: theme.muted,
-                          fontSize: 10.5,
-                        }}
-                      >
-                        {entry.sizeBytes} B
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               )}
 
             <View
               style={[
                 styles.codeBlockSurface,
-                { backgroundColor: theme.card, borderColor: theme.border },
+                {
+                  backgroundColor: theme.card,
+                  borderColor: isEditing ? theme.accent : theme.border,
+                },
               ]}
             >
               <View style={[styles.rowBetween, { marginBottom: 8 }]}>
                 <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                  {selectedArchivePreview
-                    ? 'EXTRACTED BUFFER'
-                    : `${file.extension} SOURCE STREAM`}
+                  {selectedArchivePath
+                    ? `BUFFER // ${selectedArchivePath}`
+                    : `${file.extension} SOURCE EDITOR`}
                 </Text>
-                <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                  {file.codeData.lineCount} LINES
-                </Text>
+                <View style={styles.rowCenterGap}>
+                  <TouchableOpacity
+                    onPress={toggleEditMode}
+                    style={[
+                      styles.toolBtnSm,
+                      {
+                        backgroundColor: isEditing
+                          ? theme.accent
+                          : theme.cardAlt,
+                        borderColor: isEditing ? theme.accent : theme.border,
+                      },
+                    ]}
+                  >
+                    <Feather
+                      name="edit-2"
+                      size={11}
+                      color={isEditing ? '#FFFFFF' : theme.text}
+                    />
+                    <Text
+                      style={[
+                        styles.toolBtnSmText,
+                        { color: isEditing ? '#FFFFFF' : theme.text },
+                      ]}
+                    >
+                      {isEditing ? 'Editing Code' : 'Edit Source'}
+                    </Text>
+                  </TouchableOpacity>
+                  <Text
+                    style={[styles.monoSectionLabel, { color: theme.muted }]}
+                  >
+                    {file.codeData.lineCount} LINES
+                  </Text>
+                </View>
               </View>
-              <Text selectable style={[styles.codeBlockText, { color: theme.text }]}>
-                {selectedArchivePreview || file.codeData.content}
-              </Text>
+
+              {(() => {
+                const activeEntry = file.codeData.archiveEntries?.find(
+                  (e) => e.path === selectedArchivePath
+                );
+                const bufferText = activeEntry
+                  ? activeEntry.previewText || ''
+                  : file.codeData.content;
+
+                return isEditing ? (
+                  <TextInput
+                    multiline
+                    value={bufferText}
+                    onChangeText={updateCodeContent}
+                    style={[
+                      styles.codeEditorInput,
+                      {
+                        color: theme.text,
+                        backgroundColor: theme.bg,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    placeholder="Enter source code or text content..."
+                    placeholderTextColor={theme.muted}
+                  />
+                ) : (
+                  <Text
+                    selectable
+                    style={[styles.codeBlockText, { color: theme.text }]}
+                  >
+                    {bufferText}
+                  </Text>
+                );
+              })()}
             </View>
           </View>
         )}
@@ -2139,7 +4122,10 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           <View
             style={[
               styles.codeBlockSurface,
-              { backgroundColor: theme.card, borderColor: theme.border },
+              {
+                backgroundColor: theme.card,
+                borderColor: isEditing ? theme.accent : theme.border,
+              },
             ]}
           >
             <View style={[styles.rowBetween, { marginBottom: 8 }]}>
@@ -2150,14 +4136,80 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                 MAGIC: {file.mediaBinaryData.magicBytesHex}
               </Text>
             </View>
-            {file.mediaBinaryData.hexRows.map((r) => (
-              <Text
-                key={r.offset}
-                style={[styles.codeBlockText, { color: theme.text }]}
-              >
-                {r.offset}  {r.hex}  {r.ascii}
-              </Text>
-            ))}
+            {file.mediaBinaryData.hexRows.map((r, rIdx) =>
+              isEditing ? (
+                <View
+                  key={r.offset}
+                  style={[styles.editKeyTermRow, { marginBottom: 4 }]}
+                >
+                  <Text
+                    style={[
+                      styles.codeBlockText,
+                      { color: theme.muted, width: 70 },
+                    ]}
+                  >
+                    {r.offset}
+                  </Text>
+                  <TextInput
+                    value={r.hex}
+                    onChangeText={(txt) => {
+                      const nextRows = file.mediaBinaryData!.hexRows.map(
+                        (row, i) => (i === rIdx ? { ...row, hex: txt } : row)
+                      );
+                      onUpdateFile({
+                        ...file,
+                        mediaBinaryData: {
+                          ...file.mediaBinaryData!,
+                          hexRows: nextRows,
+                        },
+                        updatedAt: 'Edited just now',
+                      });
+                    }}
+                    style={[
+                      styles.inlineEditInputSm,
+                      {
+                        flex: 1,
+                        fontFamily: MONO_FONT,
+                        color: theme.text,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  />
+                  <TextInput
+                    value={r.ascii}
+                    onChangeText={(txt) => {
+                      const nextRows = file.mediaBinaryData!.hexRows.map(
+                        (row, i) => (i === rIdx ? { ...row, ascii: txt } : row)
+                      );
+                      onUpdateFile({
+                        ...file,
+                        mediaBinaryData: {
+                          ...file.mediaBinaryData!,
+                          hexRows: nextRows,
+                        },
+                        updatedAt: 'Edited just now',
+                      });
+                    }}
+                    style={[
+                      styles.inlineEditInputSm,
+                      {
+                        width: 110,
+                        fontFamily: MONO_FONT,
+                        color: theme.subtext,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : (
+                <Text
+                  key={r.offset}
+                  style={[styles.codeBlockText, { color: theme.text }]}
+                >
+                  {r.offset}  {r.hex}  {r.ascii}
+                </Text>
+              )
+            )}
           </View>
         )}
     </View>
@@ -2182,6 +4234,12 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  rowBetweenFlex: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -2239,10 +4297,33 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.2,
   },
+  docTitleInput: {
+    fontSize: 13,
+    fontWeight: '600',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
   docMetaMono: {
     fontFamily: MONO_FONT,
     fontSize: 10,
     marginTop: 2,
+  },
+  editToggleBtn: {
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: 7,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  editToggleBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   exportBtn: {
     height: 32,
@@ -2256,6 +4337,18 @@ const styles = StyleSheet.create({
   },
   exportBtnText: {
     fontSize: 12,
+    fontWeight: '600',
+  },
+  editActiveBanner: {
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  editBannerText: {
+    fontFamily: MONO_FONT,
+    fontSize: 10,
     fontWeight: '600',
   },
   converterStrip: {
@@ -2474,12 +4567,83 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 9,
   },
+  addPageThumbBtn: {
+    height: 46,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  fieldEditLabel: {
+    fontFamily: MONO_FONT,
+    fontSize: 9.5,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  inlineEditInput: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 13.5,
+  },
+  inlineEditInputSm: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    fontSize: 12,
+  },
+  inlineEditMultiline: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12.5,
+    lineHeight: 19,
+    minHeight: 62,
+    textAlignVertical: 'top',
+  },
+  editableBlockBox: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 8,
+    padding: 10,
+  },
+  editKeyTermRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  deleteIconBtn: {
+    padding: 6,
+  },
+  addBlockBtn: {
+    height: 30,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+  },
+  addBlockBtnText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
   wordPageSurface: {
     borderWidth: 1,
     borderRadius: 10,
   },
   wordHeaderRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(161, 161, 170, 0.25)',
@@ -2577,7 +4741,7 @@ const styles = StyleSheet.create({
   },
   cellCoordBadge: {
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 5,
     borderWidth: 1,
   },
@@ -2593,17 +4757,21 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
     fontSize: 12,
   },
-  formulaText: {
+  liveFormulaInput: {
     flex: 1,
+    height: 32,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
     fontSize: 11.5,
     fontFamily: MONO_FONT,
   },
   sheetSearchBox: {
-    height: 34,
+    height: 32,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 7,
+    borderRadius: 6,
     paddingHorizontal: 10,
   },
   searchInput: {
@@ -2645,6 +4813,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 10,
     borderRightWidth: 1,
+    justifyContent: 'center',
   },
   signInput: {
     height: 36,
@@ -2770,6 +4939,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: MONO_FONT,
     lineHeight: 17,
+  },
+  codeEditorInput: {
+    fontFamily: MONO_FONT,
+    fontSize: 11.5,
+    lineHeight: 18,
+    borderWidth: 1,
+    borderRadius: 7,
+    padding: 10,
+    minHeight: 220,
+    textAlignVertical: 'top',
   },
   nativePdfContainer: {
     height: 500,
