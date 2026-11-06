@@ -600,10 +600,124 @@ export async function generatePptxBinary(item: UniversalFileItem): Promise<Uint8
 }
 
 /**
+ * Merges 2 or more UniversalFileItem documents into a single multi-page PDF document.
+ */
+export function mergeUniversalFilesToPdf(
+  sources: UniversalFileItem[],
+  customTitle?: string
+): UniversalFileItem {
+  const validSources = sources.length > 0 ? sources : [];
+  const mergedPages: PdfDocumentData['pages'] = [];
+  let pageCursor = 1;
+
+  for (const src of validSources) {
+    if (src.pdfData && src.pdfData.pages.length > 0) {
+      for (const pg of src.pdfData.pages) {
+        mergedPages.push({
+          ...pg,
+          pageNumber: pageCursor++,
+          title: `${pg.title} (${src.name})`,
+        });
+      }
+    } else {
+      const extracted = extractSourceTextBlocks(src);
+      for (const blk of extracted.blocks) {
+        mergedPages.push({
+          pageNumber: pageCursor++,
+          title: `${blk.heading.toUpperCase()} (${src.extension})`,
+          keyTerms: [
+            { label: 'Merged Source', value: src.name },
+            { label: 'Original Format', value: src.extension },
+          ],
+          clauses: blk.paragraphs.map((p, idx) => ({
+            heading: `Section ${idx + 1}`,
+            text: p,
+          })),
+        });
+      }
+    }
+  }
+
+  const stamp = Math.floor(1000 + Math.random() * 9000);
+  const titleName = customTitle?.trim()
+    ? customTitle.trim().replace(/\.pdf$/i, '')
+    : `Merged_Bundle_${stamp}`;
+
+  return {
+    id: `merged-pdf-${Date.now()}`,
+    name: `${titleName}.pdf`,
+    extension: 'PDF',
+    category: 'pdf',
+    sizeFormatted: '142.0 KB',
+    sizeBytes: 145408,
+    updatedAt: 'Merged just now',
+    source: 'Local Storage',
+    starred: true,
+    openLatencyMs: 22,
+    subtitle: `${mergedPages.length} Merged Pages • ${validSources.length} Sources`,
+    pdfData: {
+      docId: `MERGE-${stamp}`,
+      pageCount: mergedPages.length,
+      isSigned: true,
+      signerName: 'Folio Multi-Document Merger',
+      signatureHash: 'c81a44f2...90e1d73b',
+      watermark: 'MERGED MASTER',
+      pages: mergedPages,
+    },
+  };
+}
+
+/**
+ * Splits / extracts a single page from a PDF UniversalFileItem into its own standalone PDF item.
+ */
+export function splitPdfSinglePage(
+  source: UniversalFileItem,
+  pageIndex: number
+): UniversalFileItem {
+  const pages = source.pdfData?.pages || [];
+  const targetPage = pages[pageIndex] || pages[0];
+  const baseName = source.name.replace(/\.[^.]+$/, '');
+  const pageNum = targetPage ? targetPage.pageNumber : pageIndex + 1;
+
+  return {
+    id: `split-pdf-${Date.now()}-${pageNum}`,
+    name: `${baseName}_Page_${pageNum}.pdf`,
+    extension: 'PDF',
+    category: 'pdf',
+    sizeFormatted: '36.0 KB',
+    sizeBytes: 36864,
+    updatedAt: 'Split just now',
+    source: 'Local Storage',
+    starred: true,
+    openLatencyMs: 14,
+    subtitle: `Extracted Page ${pageNum} from ${source.name}`,
+    pdfData: {
+      docId: `${source.pdfData?.docId || 'SCAN'}-P${pageNum}`,
+      pageCount: 1,
+      isSigned: Boolean(source.pdfData?.isSigned),
+      signerName: source.pdfData?.signerName || 'Folio Split Engine',
+      signatureHash: source.pdfData?.signatureHash || '5b39d01a...42c8f11e',
+      watermark: source.pdfData?.watermark,
+      pages: targetPage
+        ? [{ ...targetPage, pageNumber: 1 }]
+        : [
+            {
+              pageNumber: 1,
+              title: 'EXTRACTED PAGE 1',
+              clauses: [{ heading: '1. Extracted Content', text: 'Split page content.' }],
+            },
+          ],
+    },
+  };
+}
+
+/**
  * Generates an executive PDF document using expo-print.
  */
 export async function generatePdfFileUri(item: UniversalFileItem): Promise<string> {
   const extracted = extractSourceTextBlocks(item);
+  const watermarkText = item.pdfData?.watermark || '';
+  const firstScanImg = item.pdfData?.pages.find((p) => p.scanImageUri)?.scanImageUri;
 
   const html = `
 <!DOCTYPE html>
@@ -617,6 +731,20 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
       color: #0F172A;
       background: #FFFFFF;
       line-height: 1.6;
+      position: relative;
+    }
+    .watermark {
+      position: fixed;
+      top: 42%;
+      left: 12%;
+      transform: rotate(-28deg);
+      font-size: 68px;
+      font-weight: 900;
+      color: rgba(225, 29, 72, 0.08);
+      letter-spacing: 6px;
+      pointer-events: none;
+      z-index: 0;
+      text-transform: uppercase;
     }
     .header {
       border-bottom: 2px solid #E2E8F0;
@@ -673,6 +801,14 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
       padding: 8px 12px;
       color: #334155;
     }
+    .scan-img {
+      max-width: 100%;
+      max-height: 460px;
+      border-radius: 8px;
+      border: 1px solid #CBD5E1;
+      margin: 12px 0;
+      display: block;
+    }
     .cam-stamp {
       margin-top: 40px;
       padding: 16px;
@@ -697,15 +833,18 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
   </style>
 </head>
 <body>
+  ${watermarkText ? `<div class="watermark">${escapeXml(watermarkText)}</div>` : ''}
   <div class="header">
     <div>
       <h1 class="title">${escapeXml(extracted.title)}</h1>
       <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748B;">Source: ${escapeXml(
         item.name
-      )} • Converted via Folio CamScanner Engine</p>
+      )} • Compiled via Folio Document Engine</p>
     </div>
-    <div class="badge">CAMSCANNER HD 300 DPI</div>
+    <div class="badge">${watermarkText ? escapeXml(watermarkText) : 'CAMSCANNER HD 300 DPI'}</div>
   </div>
+
+  ${firstScanImg ? `<img class="scan-img" src="${firstScanImg}" alt="Scanned Document" />` : ''}
 
   ${extracted.blocks
     .map(

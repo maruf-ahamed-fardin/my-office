@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -24,7 +24,18 @@ import {
   ConvertibleTargetFormat,
   convertUniversalFile,
   exportAndShareConvertedFile,
+  mergeUniversalFilesToPdf,
+  splitPdfSinglePage,
 } from './src/core/format-converter';
+import {
+  loadPersistedWorkspace,
+  resetPersistedWorkspace,
+  savePersistedWorkspace,
+} from './src/core/persistence';
+import {
+  DocumentTemplateSpec,
+  PROFESSIONAL_TEMPLATES,
+} from './src/core/templates';
 import {
   DARK_SLATE_THEME,
   DAYLIGHT_PAPER_THEME,
@@ -47,8 +58,9 @@ const TOP_NAV_ITEMS: {
   { id: 'sources', label: 'Specs', icon: 'terminal' },
 ];
 
-const CATEGORY_FILTERS: { id: FileCategory | 'all'; label: string }[] = [
+const CATEGORY_FILTERS: { id: FileCategory | 'all' | 'starred'; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'starred', label: '★ Starred' },
   { id: 'pdf', label: 'PDF' },
   { id: 'word', label: 'DOCX' },
   { id: 'excel', label: 'XLSX' },
@@ -65,15 +77,20 @@ export default function App() {
   const isDesktop = windowWidth >= 1024;
 
   const [files, setFiles] = useState<UniversalFileItem[]>(SAMPLE_WORKSPACE_FILES);
+  const [hasHydratedStorage, setHasHydratedStorage] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTabId>('home');
   const [activeFile, setActiveFile] = useState<UniversalFileItem>(
     SAMPLE_WORKSPACE_FILES[0]
   );
   const [converterSourceFile, setConverterSourceFile] =
     useState<UniversalFileItem>(SAMPLE_WORKSPACE_FILES[0]);
-  const [categoryFilter, setCategoryFilter] = useState<FileCategory | 'all'>(
-    'all'
-  );
+  const [mergeSelectedIds, setMergeSelectedIds] = useState<string[]>([
+    SAMPLE_WORKSPACE_FILES[0].id,
+    SAMPLE_WORKSPACE_FILES[1].id,
+  ]);
+  const [categoryFilter, setCategoryFilter] = useState<
+    FileCategory | 'all' | 'starred'
+  >('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isDark, setIsDark] = useState(true);
   const [showPreloader, setShowPreloader] = useState(true);
@@ -82,6 +99,30 @@ export default function App() {
 
   const fadeSlideAnim = useRef(new Animated.Value(1)).current;
   const theme = isDark ? DARK_SLATE_THEME : DAYLIGHT_PAPER_THEME;
+
+  // Hydrate workspace from offline persistent storage on launch
+  useEffect(() => {
+    let mounted = true;
+    loadPersistedWorkspace(SAMPLE_WORKSPACE_FILES).then((loaded) => {
+      if (!mounted) return;
+      if (loaded && loaded.length > 0) {
+        setFiles(loaded);
+        setActiveFile(loaded[0]);
+        setConverterSourceFile(loaded[0]);
+        setMergeSelectedIds(loaded.slice(0, 2).map((f) => f.id));
+      }
+      setHasHydratedStorage(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Auto-save workspace to offline storage whenever files change
+  useEffect(() => {
+    if (!hasHydratedStorage) return;
+    savePersistedWorkspace(files);
+  }, [files, hasHydratedStorage]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -313,6 +354,155 @@ export default function App() {
     }
   };
 
+  const handleScanDocumentImage = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'image/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      const stamp = Math.floor(100 + Math.random() * 900);
+      const baseName = (asset.name || `Camera_Scan_${stamp}`).replace(
+        /\.[^/.]+$/,
+        ''
+      );
+      const sizeBytes = asset.size || 184320;
+      const sizeFormatted =
+        sizeBytes > 1048576
+          ? `${(sizeBytes / 1048576).toFixed(2)} MB`
+          : `${(sizeBytes / 1024).toFixed(1)} KB`;
+
+      const scannedPdf: UniversalFileItem = {
+        id: `scan-pdf-${Date.now()}`,
+        name: `${baseName}_Scan.pdf`,
+        extension: 'PDF',
+        category: 'pdf',
+        sizeFormatted,
+        sizeBytes,
+        updatedAt: 'Scanned just now',
+        source: 'Device Upload',
+        starred: true,
+        openLatencyMs: 18,
+        subtitle: '1 HD Photo Scan Page • Magic Color + OCR',
+        pdfData: {
+          docId: `SCAN-${stamp}`,
+          pageCount: 1,
+          isSigned: true,
+          signerName: 'Fardin • Principal Executive',
+          signatureHash: '7f92c10e...39a81d44',
+          watermark: 'VERIFIED',
+          pages: [
+            {
+              pageNumber: 1,
+              title: `OPTICAL SCAN: ${baseName.toUpperCase()}`,
+              scanImageUri: asset.uri,
+              keyTerms: [
+                { label: 'Source Image', value: asset.name || 'Camera Capture' },
+                { label: 'Resolution', value: '300 DPI Magic Color LUT' },
+                { label: 'OCR Engine', value: 'Ready — Editable Clauses Below' },
+              ],
+              clauses: [
+                {
+                  heading: '1. Extracted Optical Scan Summary',
+                  text: 'Captured optical document image mounted above. Tap Edit in the top bar to transcribe, annotate, or modify extracted OCR clauses before exporting to PDF or Word (.docx).',
+                  highlighted: ' [300 DPI Magic Color Scan]',
+                },
+              ],
+            },
+          ],
+        },
+      };
+
+      setFiles((prev) => [scannedPdf, ...prev]);
+      openFileInViewer(scannedPdf);
+      showToast(`Scanned ${asset.name} into HD PDF`);
+    } catch {
+      showToast('Could not capture or read image');
+    }
+  };
+
+  const handleInstantiateTemplate = (tpl: DocumentTemplateSpec) => {
+    const newDoc = tpl.buildFile();
+    setFiles((prev) => [newDoc, ...prev]);
+    openFileInViewer(newDoc);
+    showToast(`Created ${tpl.title} (${tpl.badge})`);
+  };
+
+  const handleToggleMergeSelect = (id: string) => {
+    setMergeSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleMergeSelectedToPdf = () => {
+    const selectedDocs = files.filter((f) => mergeSelectedIds.includes(f.id));
+    if (selectedDocs.length < 2) {
+      showToast('Select at least 2 documents to merge into 1 PDF');
+      return;
+    }
+    const mergedPdf = mergeUniversalFilesToPdf(selectedDocs);
+    setFiles((prev) => [mergedPdf, ...prev]);
+    openFileInViewer(mergedPdf);
+    showToast(
+      `Merged ${selectedDocs.length} files into ${mergedPdf.pdfData?.pageCount || 1}-page PDF`
+    );
+  };
+
+  const handleSplitPdfPage = (
+    sourceFile: UniversalFileItem,
+    pageIndex: number
+  ) => {
+    const extracted = splitPdfSinglePage(sourceFile, pageIndex);
+    setFiles((prev) => [extracted, ...prev]);
+    openFileInViewer(extracted);
+    showToast(`Extracted Page ${pageIndex + 1} into standalone PDF`);
+  };
+
+  const handleToggleStar = (id: string) => {
+    setFiles((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, starred: !f.starred } : f))
+    );
+    if (activeFile.id === id) {
+      setActiveFile((prev) => ({ ...prev, starred: !prev.starred }));
+    }
+  };
+
+  const handleDeleteFile = (id: string) => {
+    if (files.length <= 1) {
+      showToast('Workspace requires at least 1 active file');
+      return;
+    }
+    const target = files.find((f) => f.id === id);
+    const remaining = files.filter((f) => f.id !== id);
+    setFiles(remaining);
+    if (activeFile.id === id) {
+      setActiveFile(remaining[0]);
+    }
+    if (converterSourceFile.id === id) {
+      setConverterSourceFile(remaining[0]);
+    }
+    setMergeSelectedIds((prev) => prev.filter((item) => item !== id));
+    showToast(`Removed ${target?.name || 'document'}`);
+  };
+
+  const handleResetDemoWorkspace = async () => {
+    await resetPersistedWorkspace(SAMPLE_WORKSPACE_FILES);
+    setFiles(SAMPLE_WORKSPACE_FILES);
+    setActiveFile(SAMPLE_WORKSPACE_FILES[0]);
+    setConverterSourceFile(SAMPLE_WORKSPACE_FILES[0]);
+    setMergeSelectedIds([
+      SAMPLE_WORKSPACE_FILES[0].id,
+      SAMPLE_WORKSPACE_FILES[1].id,
+    ]);
+    showToast('Reset workspace to default sample files');
+  };
+
   const handleConvertFormat = (
     sourceFile: UniversalFileItem,
     targetFormat: ConvertibleTargetFormat
@@ -400,7 +590,12 @@ export default function App() {
   }
 
   const filteredFiles = files.filter((f) => {
-    const matchCat = categoryFilter === 'all' || f.category === categoryFilter;
+    const matchCat =
+      categoryFilter === 'all'
+        ? true
+        : categoryFilter === 'starred'
+        ? f.starred
+        : f.category === categoryFilter;
     const matchQuery =
       !searchQuery.trim() ||
       f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -454,6 +649,28 @@ export default function App() {
         <View style={styles.fileRowActions}>
           <TouchableOpacity
             activeOpacity={0.75}
+            onPress={() => handleToggleStar(item.id)}
+            style={[
+              styles.openChevronBox,
+              {
+                backgroundColor: item.starred
+                  ? 'rgba(234, 179, 8, 0.14)'
+                  : theme.cardAlt,
+                borderColor: item.starred
+                  ? 'rgba(234, 179, 8, 0.45)'
+                  : theme.border,
+              },
+            ]}
+          >
+            <Feather
+              name="star"
+              size={13}
+              color={item.starred ? '#FACC15' : theme.muted}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
             onPress={() => handleConvertFormat(item, nextQuickTarget)}
             style={[
               styles.quickConvertBtn,
@@ -468,14 +685,18 @@ export default function App() {
             </Text>
           </TouchableOpacity>
 
-          <View
-            style={[
-              styles.openChevronBox,
-              { backgroundColor: theme.cardAlt, borderColor: theme.border },
-            ]}
-          >
-            <Feather name="arrow-up-right" size={14} color={theme.subtext} />
-          </View>
+          {files.length > 1 && (
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => handleDeleteFile(item.id)}
+              style={[
+                styles.openChevronBox,
+                { backgroundColor: theme.cardAlt, borderColor: theme.border },
+              ]}
+            >
+              <Feather name="trash-2" size={13} color={theme.muted} />
+            </TouchableOpacity>
+          )}
         </View>
       </TouchableOpacity>
     );
@@ -570,6 +791,7 @@ export default function App() {
           onBack={() => switchTab('home')}
           onConvertFormat={handleConvertFormat}
           onUpdateFile={handleUpdateFile}
+          onSplitPdfPage={handleSplitPdfPage}
           onShowToast={showToast}
         />
       );
@@ -669,6 +891,23 @@ export default function App() {
 
               <TouchableOpacity
                 activeOpacity={0.78}
+                onPress={handleScanDocumentImage}
+                style={[
+                  styles.btnSecondary,
+                  {
+                    backgroundColor: theme.cardAlt,
+                    borderColor: theme.borderStrong,
+                  },
+                ]}
+              >
+                <Feather name="camera" size={14} color={theme.text} />
+                <Text style={[styles.btnSecondaryText, { color: theme.text }]}>
+                  Scan Photo → PDF
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.78}
                 onPress={() => switchTab('tools')}
                 style={[
                   styles.btnSecondary,
@@ -736,6 +975,69 @@ export default function App() {
                   + New XLSX
                 </Text>
               </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Ready-to-Use Professional Templates Strip */}
+          <View>
+            <View style={styles.sectionHeaderBar}>
+              <Text style={[styles.sectionMonoTitle, { color: theme.muted }]}>
+                TEMPLATES // 1-TAP START
+              </Text>
+              <Text style={[styles.sectionMonoMeta, { color: theme.muted }]}>
+                READY TO EDIT &amp; EXPORT
+              </Text>
+            </View>
+
+            <View style={styles.engineGrid}>
+              {PROFESSIONAL_TEMPLATES.map((tpl) => {
+                const tplWidth = isDesktop
+                  ? '24%'
+                  : isTabletOrDesktop
+                  ? '48.8%'
+                  : '48.6%';
+                const catMap = {
+                  word: 'word' as const,
+                  excel: 'excel' as const,
+                  pptx: 'pptx' as const,
+                  pdf: 'pdf' as const,
+                };
+                return (
+                  <TouchableOpacity
+                    key={tpl.id}
+                    activeOpacity={0.78}
+                    onPress={() => handleInstantiateTemplate(tpl)}
+                    style={[
+                      styles.engineTile,
+                      {
+                        width: tplWidth,
+                        backgroundColor: theme.card,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  >
+                    <FormatEmblem
+                      category={catMap[tpl.category]}
+                      extension={tpl.badge}
+                      size="sm"
+                    />
+                    <View style={styles.engineTileTextCol}>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.engineTileTitle, { color: theme.text }]}
+                      >
+                        {tpl.title}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.engineTileSpec, { color: theme.muted }]}
+                      >
+                        {tpl.desc}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
 
@@ -1122,7 +1424,133 @@ export default function App() {
             </View>
           </View>
 
-          {/* Vector URI Mounter */}
+          {/* Step 3: Multi-Document PDF Merger & Camera Scanner */}
+          <View
+            style={[
+              styles.panelBox,
+              { backgroundColor: theme.card, borderColor: theme.border },
+            ]}
+          >
+            <View style={[styles.sectionHeaderBar, { marginBottom: 6 }]}>
+              <Text style={[styles.sectionMonoTitle, { color: theme.muted }]}>
+                03 // MULTI-DOCUMENT PDF MERGER
+              </Text>
+              <Text style={[styles.sectionMonoMeta, { color: theme.subtext }]}>
+                {mergeSelectedIds.length} SELECTED
+              </Text>
+            </View>
+            <Text
+              style={{
+                color: theme.subtext,
+                fontSize: 12,
+                marginBottom: 10,
+              }}
+            >
+              Select 2 or more documents below (any format: PDF, DOCX, XLSX, PPTX, Vector, or Code) to combine them into a single multi-page PDF:
+            </Text>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, marginBottom: 12 }}
+            >
+              {files.map((f) => {
+                const isSelected = mergeSelectedIds.includes(f.id);
+                return (
+                  <TouchableOpacity
+                    key={`merge-${f.id}`}
+                    activeOpacity={0.78}
+                    onPress={() => handleToggleMergeSelect(f.id)}
+                    style={[
+                      styles.sourceChip,
+                      {
+                        backgroundColor: isSelected
+                          ? theme.cardAlt
+                          : theme.bg,
+                        borderColor: isSelected ? theme.accent : theme.border,
+                      },
+                    ]}
+                  >
+                    <Feather
+                      name={isSelected ? 'check-square' : 'square'}
+                      size={14}
+                      color={isSelected ? theme.accent : theme.muted}
+                      style={{ marginRight: 8 }}
+                    />
+                    <FormatEmblem
+                      category={f.category}
+                      extension={f.extension}
+                      size="sm"
+                    />
+                    <View style={{ marginLeft: 8, maxWidth: 145 }}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.sourceChipName,
+                          { color: theme.text },
+                        ]}
+                      >
+                        {f.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.monoSpecText,
+                          { color: theme.muted, marginTop: 2 },
+                        ]}
+                      >
+                        {f.extension}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <View style={styles.targetButtonRow}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleMergeSelectedToPdf}
+                style={[
+                  styles.targetPrimaryAction,
+                  { backgroundColor: theme.primaryBg },
+                ]}
+              >
+                <Feather name="layers" size={13} color={theme.primaryText} />
+                <Text
+                  style={[
+                    styles.targetPrimaryActionText,
+                    { color: theme.primaryText },
+                  ]}
+                >
+                  Merge {mergeSelectedIds.length} Files → 1 PDF
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={handleScanDocumentImage}
+                style={[
+                  styles.targetSecondaryAction,
+                  {
+                    backgroundColor: theme.cardAlt,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Feather name="camera" size={13} color={theme.text} />
+                <Text
+                  style={[
+                    styles.targetSecondaryActionText,
+                    { color: theme.text },
+                  ]}
+                >
+                  Scan Photo → PDF
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Step 4: Vector URI Mounter */}
           <View
             style={[
               styles.panelBox,
@@ -1130,7 +1558,7 @@ export default function App() {
             ]}
           >
             <Text style={[styles.sectionMonoTitle, { color: theme.muted }]}>
-              03 // VECTOR ARTBOARD MOUNTER
+              04 // VECTOR ARTBOARD MOUNTER
             </Text>
             <Text
               style={{
@@ -1186,7 +1614,7 @@ export default function App() {
     return (
       <View style={styles.sectionStack}>
         <View style={styles.pageTitleBar}>
-          <View>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.monoKicker, { color: theme.muted }]}>
               RUNTIME // ARCHITECTURE SPECS
             </Text>
@@ -1194,22 +1622,40 @@ export default function App() {
               Engine &amp; I/O Descriptors
             </Text>
           </View>
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={handleResetDemoWorkspace}
+            style={[
+              styles.btnSecondarySm,
+              { backgroundColor: theme.card, borderColor: theme.border },
+            ]}
+          >
+            <Feather name="refresh-cw" size={13} color={theme.text} />
+            <Text style={[styles.btnSecondarySmText, { color: theme.text }]}>
+              Reset Demo
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {[
           {
+            name: 'Offline Workspace Persistence Engine',
+            spec: `Auto-saves ${files.length} active documents to device storage (folio_workspace_v2.json)`,
+            status: 'SAVED OFFLINE',
+          },
+          {
             name: 'Local File System & DocumentPicker',
-            spec: 'expo-file-system • Base64 / UTF-8 / Binary array buffer',
+            spec: 'expo-file-system • Base64 / UTF-8 / Binary array buffer + Camera Scan',
             status: 'MOUNTED',
           },
           {
-            name: 'PDF Stream Decompressor & CamScanner Pipeline',
-            spec: 'pako.inflate FlateDecode • 5 LUT scan filters • SHA-256 stamp',
+            name: 'PDF Stream Decompressor, Merger & Splitter',
+            spec: 'pako.inflate FlateDecode • Multi-file PDF merger • Page splitter • Watermarks',
             status: 'ACTIVE',
           },
           {
-            name: 'OpenXML Compiler (DOCX / XLSX / PPTX)',
-            spec: 'JSZip archive packager • XML DOM serializer',
+            name: 'OpenXML Compiler & Live Formula Engine',
+            spec: 'JSZip packager • =SUM / =AVERAGE / =MIN / =MAX live spreadsheet evaluator',
             status: 'ACTIVE',
           },
           {

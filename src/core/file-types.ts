@@ -49,9 +49,11 @@ export interface PdfDocumentData {
   isSigned: boolean;
   signerName?: string;
   signatureHash?: string;
+  watermark?: string;
   pages: {
     pageNumber: number;
     title: string;
+    scanImageUri?: string;
     clauses: { heading: string; text: string; highlighted?: string }[];
     keyTerms?: { label: string; value: string }[];
   }[];

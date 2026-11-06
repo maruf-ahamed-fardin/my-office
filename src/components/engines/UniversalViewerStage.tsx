@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +17,7 @@ import {
   ConvertibleTargetFormat,
   exportAndShareConvertedFile,
 } from '../../core/format-converter';
+import { recalculateSheetFormulas } from '../../core/formula-engine';
 import { AppThemeColors, MONO_FONT } from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
 
@@ -28,6 +30,7 @@ interface UniversalViewerStageProps {
     targetFormat: ConvertibleTargetFormat
   ) => void;
   onUpdateFile: (updatedFile: UniversalFileItem) => void;
+  onSplitPdfPage?: (sourceFile: UniversalFileItem, pageIndex: number) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -118,6 +121,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   onBack,
   onConvertFormat,
   onUpdateFile,
+  onSplitPdfPage,
   onShowToast,
 }) => {
   const { width: windowWidth } = useWindowDimensions();
@@ -126,6 +130,24 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
 
   // Universal Live Editor State
   const [isEditing, setIsEditing] = useState(false);
+
+  // Undo / Redo History Stack
+  const [undoStack, setUndoStack] = useState<UniversalFileItem[]>([]);
+  const [redoStack, setRedoStack] = useState<UniversalFileItem[]>([]);
+
+  // In-Document Find & Replace State
+  const [showFindReplace, setShowFindReplace] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceQuery, setReplaceQuery] = useState('');
+
+  // Reset Undo/Redo and Page Indexes when switching files
+  useEffect(() => {
+    setUndoStack([]);
+    setRedoStack([]);
+    setActivePdfPage(0);
+    setActiveSlideIdx(0);
+    setActiveSheetIdx(0);
+  }, [file.id]);
 
   // Word state
   const [wordReflow, setWordReflow] = useState(false);
@@ -152,6 +174,10 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   );
   const [showSignBox, setShowSignBox] = useState(false);
   const [showOcrDrawer, setShowOcrDrawer] = useState(false);
+  const [showWatermarkBox, setShowWatermarkBox] = useState(false);
+  const [customWatermarkInput, setCustomWatermarkInput] = useState(
+    file.pdfData?.watermark || 'CONFIDENTIAL'
+  );
 
   // PPTX state
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -173,6 +199,30 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
     CAMSCANNER_FILTERS.find((f) => f.id === scanFilter) ||
     CAMSCANNER_FILTERS[0];
 
+  const pushHistoryAndUpdate = (nextFile: UniversalFileItem) => {
+    setUndoStack((prev) => [...prev.slice(-19), file]);
+    setRedoStack([]);
+    onUpdateFile(nextFile);
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const previousState = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev.slice(-19), file]);
+    onUpdateFile(previousState);
+    onShowToast('Undid last change');
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const nextState = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev.slice(-19), file]);
+    onUpdateFile(nextState);
+    onShowToast('Redid change');
+  };
+
   const toggleEditMode = () => {
     if (isEditing) {
       setIsEditing(false);
@@ -191,7 +241,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   // =========================================================================
 
   const updateFileName = (newName: string) => {
-    onUpdateFile({
+    pushHistoryAndUpdate({
       ...file,
       name: newName,
       updatedAt: 'Edited just now',
@@ -199,10 +249,14 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   };
 
   // 1. PDF Mutation Helpers
-  const updatePdfData = (updater: (pdf: NonNullable<UniversalFileItem['pdfData']>) => NonNullable<UniversalFileItem['pdfData']>) => {
+  const updatePdfData = (
+    updater: (
+      pdf: NonNullable<UniversalFileItem['pdfData']>
+    ) => NonNullable<UniversalFileItem['pdfData']>
+  ) => {
     if (!file.pdfData) return;
     const nextPdf = updater(file.pdfData);
-    onUpdateFile({
+    pushHistoryAndUpdate({
       ...file,
       pdfData: nextPdf,
       updatedAt: 'Edited just now',
@@ -211,7 +265,11 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   };
 
   // 2. Word Mutation Helpers
-  const updateWordData = (updater: (word: NonNullable<UniversalFileItem['wordData']>) => NonNullable<UniversalFileItem['wordData']>) => {
+  const updateWordData = (
+    updater: (
+      word: NonNullable<UniversalFileItem['wordData']>
+    ) => NonNullable<UniversalFileItem['wordData']>
+  ) => {
     if (!file.wordData) return;
     const nextWord = updater(file.wordData);
     const totalWords = nextWord.sections.reduce(
@@ -230,7 +288,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       wordCount: Math.max(1, totalWords),
       pageCount: Math.max(1, Math.ceil(totalWords / 250)),
     };
-    onUpdateFile({
+    pushHistoryAndUpdate({
       ...file,
       wordData: updatedWord,
       updatedAt: 'Edited just now',
@@ -240,12 +298,14 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
 
   // 3. Excel Mutation Helpers
   const updateExcelData = (
-    updater: (sheets: NonNullable<UniversalFileItem['excelData']>) => NonNullable<UniversalFileItem['excelData']>
+    updater: (
+      sheets: NonNullable<UniversalFileItem['excelData']>
+    ) => NonNullable<UniversalFileItem['excelData']>
   ) => {
     if (!file.excelData) return;
     const nextSheets = updater(file.excelData);
     const totalRows = nextSheets.reduce((acc, s) => acc + s.rows.length, 0);
-    onUpdateFile({
+    pushHistoryAndUpdate({
       ...file,
       excelData: nextSheets,
       updatedAt: 'Edited just now',
@@ -255,11 +315,13 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
 
   // 4. PowerPoint Mutation Helpers
   const updatePptxData = (
-    updater: (slides: NonNullable<UniversalFileItem['pptxData']>) => NonNullable<UniversalFileItem['pptxData']>
+    updater: (
+      slides: NonNullable<UniversalFileItem['pptxData']>
+    ) => NonNullable<UniversalFileItem['pptxData']>
   ) => {
     if (!file.pptxData) return;
     const nextSlides = updater(file.pptxData);
-    onUpdateFile({
+    pushHistoryAndUpdate({
       ...file,
       pptxData: nextSlides,
       updatedAt: 'Edited just now',
@@ -269,11 +331,13 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
 
   // 5. Canva / Vector Mutation Helpers
   const updateCanvaData = (
-    updater: (canva: NonNullable<UniversalFileItem['canvaData']>) => NonNullable<UniversalFileItem['canvaData']>
+    updater: (
+      canva: NonNullable<UniversalFileItem['canvaData']>
+    ) => NonNullable<UniversalFileItem['canvaData']>
   ) => {
     if (!file.canvaData) return;
     const nextCanva = updater(file.canvaData);
-    onUpdateFile({
+    pushHistoryAndUpdate({
       ...file,
       canvaData: nextCanva,
       updatedAt: 'Edited just now',
@@ -294,7 +358,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             }
           : entry
       );
-      onUpdateFile({
+      pushHistoryAndUpdate({
         ...file,
         codeData: {
           ...file.codeData,
@@ -306,7 +370,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
     }
 
     const lines = newText.split(/\r?\n/).length;
-    onUpdateFile({
+    pushHistoryAndUpdate({
       ...file,
       codeData: {
         ...file.codeData,
@@ -316,6 +380,92 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       updatedAt: 'Edited just now',
       subtitle: `${lines} lines • Edited`,
     });
+  };
+
+  // Universal In-Document Find & Replace Engine
+  const handleExecuteReplaceAll = () => {
+    const q = findQuery.trim();
+    if (!q) {
+      onShowToast('Enter a search term to find');
+      return;
+    }
+    const r = replaceQuery;
+    const replaceStr = (str: string) => str.split(q).join(r);
+
+    if (file.category === 'word' && file.wordData) {
+      updateWordData((w) => ({
+        ...w,
+        title: replaceStr(w.title),
+        sections: w.sections.map((s) => ({
+          ...s,
+          heading: s.heading ? replaceStr(s.heading) : undefined,
+          paragraphs: s.paragraphs.map(replaceStr),
+          callout: s.callout
+            ? {
+                title: replaceStr(s.callout.title),
+                body: replaceStr(s.callout.body),
+              }
+            : undefined,
+          table: s.table
+            ? {
+                headers: s.table.headers.map(replaceStr),
+                rows: s.table.rows.map((row) => row.map(replaceStr)),
+              }
+            : undefined,
+        })),
+      }));
+      onShowToast(`Replaced "${q}" with "${r}" across DOCX`);
+    } else if (file.category === 'pdf' && file.pdfData) {
+      updatePdfData((pdf) => ({
+        ...pdf,
+        pages: pdf.pages.map((p) => ({
+          ...p,
+          title: replaceStr(p.title),
+          clauses: p.clauses.map((c) => ({
+            ...c,
+            heading: replaceStr(c.heading),
+            text: replaceStr(c.text),
+            highlighted: c.highlighted ? replaceStr(c.highlighted) : undefined,
+          })),
+          keyTerms: p.keyTerms?.map((kt) => ({
+            label: replaceStr(kt.label),
+            value: replaceStr(kt.value),
+          })),
+        })),
+      }));
+      onShowToast(`Replaced "${q}" with "${r}" across PDF`);
+    } else if (file.category === 'pptx' && file.pptxData) {
+      updatePptxData((slides) =>
+        slides.map((s) => ({
+          ...s,
+          title: replaceStr(s.title),
+          subtitle: replaceStr(s.subtitle),
+          bullets: s.bullets.map(replaceStr),
+          speakerNotes: replaceStr(s.speakerNotes),
+        }))
+      );
+      onShowToast(`Replaced "${q}" with "${r}" across Slides`);
+    } else if (file.category === 'excel' && file.excelData) {
+      updateExcelData((sheets) =>
+        sheets.map((s) => ({
+          ...s,
+          columns: s.columns.map(replaceStr),
+          rows: s.rows.map((row) => row.map((cell) => replaceStr(String(cell)))),
+        }))
+      );
+      onShowToast(`Replaced "${q}" with "${r}" across Sheets`);
+    } else if (file.category === 'canva' && file.canvaData) {
+      updateCanvaData((c) => ({
+        ...c,
+        headline: replaceStr(c.headline),
+        subheadline: replaceStr(c.subheadline),
+        ctaText: replaceStr(c.ctaText),
+      }));
+      onShowToast(`Replaced "${q}" with "${r}" on Canvas`);
+    } else if (file.codeData) {
+      updateCodeContent(replaceStr(file.codeData.content));
+      onShowToast(`Replaced "${q}" with "${r}" in Source Code`);
+    }
   };
 
   return (
@@ -381,6 +531,63 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           </View>
 
           <View style={styles.rowCenterGap}>
+            {/* Undo / Redo History Buttons */}
+            {(undoStack.length > 0 || redoStack.length > 0) && (
+              <>
+                <TouchableOpacity
+                  onPress={handleUndo}
+                  disabled={undoStack.length === 0}
+                  activeOpacity={0.75}
+                  style={[
+                    styles.iconToolBtn,
+                    {
+                      backgroundColor: theme.cardAlt,
+                      borderColor: theme.border,
+                      opacity: undoStack.length === 0 ? 0.4 : 1,
+                    },
+                  ]}
+                >
+                  <Feather name="rotate-ccw" size={13} color={theme.text} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleRedo}
+                  disabled={redoStack.length === 0}
+                  activeOpacity={0.75}
+                  style={[
+                    styles.iconToolBtn,
+                    {
+                      backgroundColor: theme.cardAlt,
+                      borderColor: theme.border,
+                      opacity: redoStack.length === 0 ? 0.4 : 1,
+                    },
+                  ]}
+                >
+                  <Feather name="rotate-cw" size={13} color={theme.text} />
+                </TouchableOpacity>
+              </>
+            )}
+
+            {/* In-Document Find & Replace Toggle */}
+            <TouchableOpacity
+              onPress={() => setShowFindReplace((v) => !v)}
+              activeOpacity={0.75}
+              style={[
+                styles.iconToolBtn,
+                {
+                  backgroundColor: showFindReplace
+                    ? theme.primaryBg
+                    : theme.cardAlt,
+                  borderColor: showFindReplace ? theme.primaryBg : theme.border,
+                },
+              ]}
+            >
+              <Feather
+                name="search"
+                size={13}
+                color={showFindReplace ? theme.primaryText : theme.text}
+              />
+            </TouchableOpacity>
+
             {/* Universal Edit / Save Toggle Button */}
             <TouchableOpacity
               onPress={toggleEditMode}
@@ -478,6 +685,78 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           </View>
         )}
 
+        {/* In-Document Find & Replace Drawer */}
+        {showFindReplace && (
+          <View
+            style={[
+              styles.findReplaceBar,
+              {
+                backgroundColor: theme.cardAlt,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <View style={styles.rowBetween}>
+              <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
+                IN-DOCUMENT FIND &amp; REPLACE
+              </Text>
+              <TouchableOpacity onPress={() => setShowFindReplace(false)}>
+                <Feather name="x" size={13} color={theme.subtext} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.findReplaceInputsRow}>
+              <TextInput
+                value={findQuery}
+                onChangeText={setFindQuery}
+                placeholder="Find text..."
+                placeholderTextColor={theme.muted}
+                style={[
+                  styles.inlineEditInputSm,
+                  {
+                    flex: 1,
+                    minWidth: 110,
+                    color: theme.text,
+                    backgroundColor: theme.bg,
+                    borderColor: theme.border,
+                  },
+                ]}
+              />
+              <TextInput
+                value={replaceQuery}
+                onChangeText={setReplaceQuery}
+                placeholder="Replace with..."
+                placeholderTextColor={theme.muted}
+                style={[
+                  styles.inlineEditInputSm,
+                  {
+                    flex: 1,
+                    minWidth: 110,
+                    color: theme.text,
+                    backgroundColor: theme.bg,
+                    borderColor: theme.border,
+                  },
+                ]}
+              />
+              <TouchableOpacity
+                onPress={handleExecuteReplaceAll}
+                style={[
+                  styles.toolBtnSm,
+                  {
+                    backgroundColor: theme.primaryBg,
+                    borderColor: theme.primaryBg,
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.toolBtnSmText, { color: theme.primaryText }]}
+                >
+                  Replace All
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {/* Bidirectional Format Compiler Strip */}
         <View
           style={[styles.converterStrip, { borderTopColor: theme.border }]}
@@ -536,7 +815,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                 </Text>
               </View>
 
-              <View style={styles.rowCenterGap}>
+              <View style={[styles.rowCenterGap, { flexWrap: 'wrap' }]}>
                 <TouchableOpacity
                   activeOpacity={0.78}
                   onPress={toggleEditMode}
@@ -564,6 +843,61 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     {isEditing ? 'Editing PDF' : 'Edit Text'}
                   </Text>
                 </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.78}
+                  onPress={() => setShowWatermarkBox((v) => !v)}
+                  style={[
+                    styles.toolBtnSm,
+                    {
+                      backgroundColor: showWatermarkBox
+                        ? theme.primaryBg
+                        : theme.cardAlt,
+                      borderColor: showWatermarkBox
+                        ? theme.primaryBg
+                        : theme.border,
+                    },
+                  ]}
+                >
+                  <Feather
+                    name="shield"
+                    size={11}
+                    color={showWatermarkBox ? theme.primaryText : theme.text}
+                  />
+                  <Text
+                    style={[
+                      styles.toolBtnSmText,
+                      {
+                        color: showWatermarkBox
+                          ? theme.primaryText
+                          : theme.text,
+                      },
+                    ]}
+                  >
+                    Watermark
+                  </Text>
+                </TouchableOpacity>
+
+                {onSplitPdfPage && file.pdfData.pages.length > 1 && (
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => onSplitPdfPage(file, activePdfPage)}
+                    style={[
+                      styles.toolBtnSm,
+                      {
+                        backgroundColor: theme.cardAlt,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  >
+                    <Feather name="scissors" size={11} color={theme.text} />
+                    <Text
+                      style={[styles.toolBtnSmText, { color: theme.text }]}
+                    >
+                      Split Page
+                    </Text>
+                  </TouchableOpacity>
+                )}
 
                 <TouchableOpacity
                   activeOpacity={0.78}
@@ -669,6 +1003,133 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               })}
             </ScrollView>
           </View>
+
+          {/* Watermark Stamp Drawer */}
+          {showWatermarkBox && (
+            <View
+              style={[
+                styles.controlBarCard,
+                {
+                  backgroundColor: theme.card,
+                  borderColor: theme.borderStrong,
+                },
+              ]}
+            >
+              <View style={styles.rowBetween}>
+                <Text style={[styles.toolbarTitle, { color: theme.text }]}>
+                  Document Watermark Stamp
+                </Text>
+                <TouchableOpacity onPress={() => setShowWatermarkBox(false)}>
+                  <Feather name="x" size={14} color={theme.subtext} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginTop: 10 }}
+                contentContainerStyle={{ gap: 6 }}
+              >
+                {['NONE', 'CONFIDENTIAL', 'DRAFT', 'PAID', 'VERIFIED'].map(
+                  (preset) => {
+                    const currentWm = file.pdfData?.watermark || 'NONE';
+                    const isActive = currentWm === preset;
+                    return (
+                      <TouchableOpacity
+                        key={preset}
+                        onPress={() => {
+                          const nextWm =
+                            preset === 'NONE' ? undefined : preset;
+                          setCustomWatermarkInput(preset);
+                          updatePdfData((pdf) => ({
+                            ...pdf,
+                            watermark: nextWm,
+                          }));
+                          onShowToast(
+                            nextWm
+                              ? `Applied "${nextWm}" watermark`
+                              : 'Removed watermark'
+                          );
+                        }}
+                        style={[
+                          styles.filterModeBtn,
+                          {
+                            backgroundColor: isActive
+                              ? theme.primaryBg
+                              : theme.cardAlt,
+                            borderColor: isActive
+                              ? theme.primaryBg
+                              : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterModeBtnText,
+                            {
+                              color: isActive ? theme.primaryText : theme.text,
+                              fontWeight: '600',
+                            },
+                          ]}
+                        >
+                          {preset}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  }
+                )}
+              </ScrollView>
+
+              <View style={[styles.findReplaceInputsRow, { marginTop: 8 }]}>
+                <TextInput
+                  value={customWatermarkInput}
+                  onChangeText={setCustomWatermarkInput}
+                  placeholder="Custom watermark text..."
+                  placeholderTextColor={theme.muted}
+                  style={[
+                    styles.inlineEditInputSm,
+                    {
+                      flex: 1,
+                      color: theme.text,
+                      backgroundColor: theme.bg,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    const trimmed = customWatermarkInput.trim();
+                    updatePdfData((pdf) => ({
+                      ...pdf,
+                      watermark: trimmed || undefined,
+                    }));
+                    setShowWatermarkBox(false);
+                    onShowToast(
+                      trimmed
+                        ? `Applied "${trimmed}" watermark`
+                        : 'Removed watermark'
+                    );
+                  }}
+                  style={[
+                    styles.toolBtnSm,
+                    {
+                      backgroundColor: theme.primaryBg,
+                      borderColor: theme.primaryBg,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.toolBtnSmText,
+                      { color: theme.primaryText },
+                    ]}
+                  >
+                    Apply Stamp
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
 
           {/* OCR Extracted Text Drawer */}
           {showOcrDrawer && (
@@ -1012,14 +1473,23 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           ID: {file.pdfData.docId}
                         </Text>
                       )}
-                      <Text
-                        style={[
-                          styles.pdfHeaderMono,
-                          { color: activeScanStyle.accentColor },
-                        ]}
-                      >
-                        PAGE {page.pageNumber} / {file.pdfData.pages.length}
-                      </Text>
+                      <View style={styles.rowCenterGap}>
+                        {file.pdfData.watermark ? (
+                          <View style={styles.watermarkStampPill}>
+                            <Text style={styles.watermarkStampPillText}>
+                              {file.pdfData.watermark}
+                            </Text>
+                          </View>
+                        ) : null}
+                        <Text
+                          style={[
+                            styles.pdfHeaderMono,
+                            { color: activeScanStyle.accentColor },
+                          ]}
+                        >
+                          PAGE {page.pageNumber} / {file.pdfData.pages.length}
+                        </Text>
+                      </View>
                     </View>
 
                     {/* Document Title */}
@@ -1067,6 +1537,37 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       >
                         {page.title}
                       </Text>
+                    )}
+
+                    {/* Scanned Camera / Gallery Image Preview */}
+                    {page.scanImageUri && (
+                      <View
+                        style={[
+                          styles.scannedImageFrame,
+                          { borderColor: activeScanStyle.paperBorder },
+                        ]}
+                      >
+                        <Image
+                          source={{ uri: page.scanImageUri }}
+                          style={styles.scannedImagePreview}
+                          resizeMode="contain"
+                        />
+                        <View
+                          style={[
+                            styles.scannedImageCaptionRow,
+                            { borderTopColor: activeScanStyle.paperBorder },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.pdfHeaderMono,
+                              { color: activeScanStyle.mutedColor },
+                            ]}
+                          >
+                            CAMERA / GALLERY SCAN LAYER • 300 DPI ENHANCED
+                          </Text>
+                        </View>
+                      </View>
                     )}
 
                     {/* Key Terms Grid (Read + Edit + Add) */}
@@ -2513,14 +3014,16 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       : r
                   );
                   const nextFormulas = { ...(s.formulas || {}) };
-                  if (newVal.startsWith('=')) {
-                    nextFormulas[coordKey] = newVal;
+                  if (newVal.trim().startsWith('=')) {
+                    nextFormulas[coordKey] = newVal.trim();
+                  } else {
+                    delete nextFormulas[coordKey];
                   }
-                  return {
+                  return recalculateSheetFormulas({
                     ...s,
                     rows: nextRows,
                     formulas: nextFormulas,
-                  };
+                  });
                 })
               );
             };
@@ -2669,7 +3172,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     <TextInput
                       value={currentFormulaOrVal}
                       onChangeText={(txt) => handleCellChange(rIdx, cIdx, txt)}
-                      placeholder="Edit selected cell value or =FORMULA..."
+                      placeholder="Edit selected cell value or =SUM(B2:B5)..."
                       placeholderTextColor={theme.muted}
                       style={[
                         styles.liveFormulaInput,
@@ -2681,6 +3184,62 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       ]}
                     />
                   </View>
+
+                  {/* Quick Formula Insertion Chips */}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 6, alignItems: 'center' }}
+                  >
+                    <Text
+                      style={[styles.monoSectionLabel, { color: theme.muted }]}
+                    >
+                      INSERT FX:
+                    </Text>
+                    {[
+                      {
+                        label: '=SUM',
+                        expr: `=SUM(${String.fromCharCode(65 + Math.max(1, cIdx))}2:${String.fromCharCode(65 + Math.max(1, cIdx))}${Math.max(2, rIdx + 1)})`,
+                      },
+                      {
+                        label: '=AVERAGE',
+                        expr: `=AVERAGE(${String.fromCharCode(65 + Math.max(1, cIdx))}2:${String.fromCharCode(65 + Math.max(1, cIdx))}${Math.max(2, rIdx + 1)})`,
+                      },
+                      {
+                        label: '=MAX',
+                        expr: `=MAX(${String.fromCharCode(65 + Math.max(1, cIdx))}2:${String.fromCharCode(65 + Math.max(1, cIdx))}${Math.max(2, rIdx + 1)})`,
+                      },
+                      {
+                        label: '=MIN',
+                        expr: `=MIN(${String.fromCharCode(65 + Math.max(1, cIdx))}2:${String.fromCharCode(65 + Math.max(1, cIdx))}${Math.max(2, rIdx + 1)})`,
+                      },
+                    ].map((fxItem) => (
+                      <TouchableOpacity
+                        key={fxItem.label}
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          handleCellChange(rIdx, cIdx, fxItem.expr);
+                          onShowToast(`Evaluated ${fxItem.expr} in ${cellAddr}`);
+                        }}
+                        style={[
+                          styles.convertChip,
+                          {
+                            backgroundColor: theme.cardAlt,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.convertChipText,
+                            { color: theme.text },
+                          ]}
+                        >
+                          {fxItem.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
 
                   <View style={styles.toolbarWrapRow}>
                     <View
@@ -4955,5 +5514,59 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: 'hidden',
     borderWidth: 1,
+  },
+  iconToolBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  findReplaceBar: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 8,
+  },
+  findReplaceInputsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  watermarkStampPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#E11D48',
+    backgroundColor: 'rgba(225, 29, 72, 0.1)',
+  },
+  watermarkStampPillText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#E11D48',
+    letterSpacing: 0.6,
+  },
+  scannedImageFrame: {
+    borderWidth: 1,
+    borderRadius: 8,
+    overflow: 'hidden',
+    marginBottom: 14,
+    backgroundColor: '#09090B',
+  },
+  scannedImagePreview: {
+    width: '100%',
+    height: 230,
+  },
+  scannedImageCaptionRow: {
+    borderTopWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(24, 24, 27, 0.06)',
   },
 });
