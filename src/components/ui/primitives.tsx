@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   LayoutChangeEvent,
   Pressable,
   PressableProps,
@@ -16,6 +17,7 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../theme/ThemeContext';
 import { elevation, RADIUS, SPACE, TAP, TYPE } from '../../theme/theme';
+import { NATIVE_DRIVER, SPRING } from './motion';
 
 export type FeatherName = keyof typeof Feather.glyphMap;
 
@@ -31,34 +33,60 @@ interface TouchableProps extends Omit<PressableProps, 'style'> {
   children?: React.ReactNode;
 }
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 export const Touchable: React.FC<TouchableProps> = ({
   style,
   pressedStyle,
   hoverStyle,
   scaleOnPress = true,
   children,
+  onPressIn,
+  onPressOut,
+  onHoverIn,
+  onHoverOut,
   ...rest
-}) => (
-  <Pressable
-    {...rest}
-    style={(state) => {
-      const { pressed } = state;
-      const hovered = (state as unknown as { hovered?: boolean }).hovered;
-      return [
+}) => {
+  const scale = useRef(new Animated.Value(1)).current;
+  const [pressed, setPressed] = useState(false);
+  const [hovered, setHovered] = useState(false);
+
+  const springTo = (toValue: number) =>
+    Animated.spring(scale, { toValue, useNativeDriver: NATIVE_DRIVER, ...SPRING.snappy }).start();
+
+  return (
+    <AnimatedPressable
+      {...rest}
+      onPressIn={(e) => {
+        setPressed(true);
+        if (scaleOnPress) springTo(0.96);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        setPressed(false);
+        if (scaleOnPress) springTo(1);
+        onPressOut?.(e);
+      }}
+      onHoverIn={(e) => {
+        setHovered(true);
+        onHoverIn?.(e);
+      }}
+      onHoverOut={(e) => {
+        setHovered(false);
+        onHoverOut?.(e);
+      }}
+      style={[
         style,
-        hovered && !pressed && (hoverStyle || { opacity: 0.92 }),
-        pressed && [
-          { opacity: 0.82 },
-          scaleOnPress && { transform: [{ scale: 0.975 }] },
-          pressedStyle,
-        ],
+        hovered && !pressed && (hoverStyle || { opacity: 0.94 }),
+        pressed && [{ opacity: scaleOnPress ? 0.9 : 0.85 }, pressedStyle],
         rest.disabled && { opacity: 0.45 },
-      ];
-    }}
-  >
-    {children}
-  </Pressable>
-);
+        scaleOnPress && { transform: [{ scale }] },
+      ]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+};
 
 /* --------------------------------------------------------------------------
    Button
@@ -576,19 +604,56 @@ interface SegmentedProps<T extends string> {
 
 export function Segmented<T extends string>({ value, options, onChange, style }: SegmentedProps<T>) {
   const theme = useTheme();
+  const [w, setW] = useState(0);
+  const idx = Math.max(0, options.findIndex((o) => o.value === value));
+  const pos = useRef(new Animated.Value(idx)).current;
+  useEffect(() => {
+    Animated.spring(pos, { toValue: idx, useNativeDriver: NATIVE_DRIVER, ...SPRING.gentle }).start();
+  }, [idx, pos]);
+
+  const PAD = 4;
+  const GAP = 4;
+  const thumbW = w > 0 ? (w - PAD * 2 - GAP * (options.length - 1)) / options.length : 0;
+
   return (
     <View
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
       style={[
         {
           flexDirection: 'row',
-          padding: 4,
+          padding: PAD,
           borderRadius: RADIUS.md + 2,
           backgroundColor: theme.cardAlt,
-          gap: 4,
+          gap: GAP,
         },
         style,
       ]}
     >
+      {thumbW > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              top: PAD,
+              bottom: PAD,
+              left: PAD,
+              width: thumbW,
+              borderRadius: RADIUS.sm + 2,
+              backgroundColor: theme.card,
+              transform: [
+                {
+                  translateX: pos.interpolate({
+                    inputRange: [0, Math.max(1, options.length - 1)],
+                    outputRange: [0, Math.max(1, options.length - 1) * (thumbW + GAP)],
+                  }),
+                },
+              ],
+            },
+            elevation(theme, 1),
+          ]}
+        />
+      ) : null}
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -596,36 +661,30 @@ export function Segmented<T extends string>({ value, options, onChange, style }:
             key={o.value}
             onPress={() => onChange(o.value)}
             scaleOnPress={false}
+            hoverStyle={{ opacity: 1 }}
+            pressedStyle={{ opacity: 0.7 }}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
-            style={[
-              {
-                flex: 1,
-                height: 36,
-                borderRadius: RADIUS.sm + 2,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                paddingHorizontal: 10,
-                backgroundColor: active ? theme.card : 'transparent',
-              },
-              active && elevation(theme, 1),
-            ]}
+            style={{
+              flex: 1,
+              height: 36,
+              borderRadius: RADIUS.sm + 2,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              paddingHorizontal: 10,
+            }}
           >
-            {o.icon ? (
-              <Feather name={o.icon} size={14} color={active ? theme.text : theme.muted} />
+            {o.icon ? <Feather name={o.icon} size={14} color={active ? theme.text : theme.muted} /> : null}
+            {o.label ? (
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: 13.5, fontWeight: active ? '700' : '600', color: active ? theme.text : theme.muted }}
+              >
+                {o.label}
+              </Text>
             ) : null}
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: 13.5,
-                fontWeight: active ? '700' : '600',
-                color: active ? theme.text : theme.muted,
-              }}
-            >
-              {o.label}
-            </Text>
           </Touchable>
         );
       })}

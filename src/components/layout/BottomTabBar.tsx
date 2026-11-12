@@ -1,11 +1,12 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Animated, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeContext';
 import { elevation, RADIUS } from '../../theme/theme';
 import { FeatherName, Touchable } from '../ui/primitives';
+import { useSpringToggle } from '../ui/motion';
 
 export type NavTabId = 'home' | 'files' | 'tools' | 'settings';
 
@@ -31,25 +32,33 @@ const TabButton: React.FC<{
   onPress: () => void;
 }> = ({ item, active, onPress }) => {
   const theme = useTheme();
+  const on = useSpringToggle(active);
   return (
     <Touchable
       onPress={onPress}
       scaleOnPress={false}
+      pressedStyle={{ opacity: 0.7 }}
+      hoverStyle={{ opacity: 1 }}
       accessibilityRole="tab"
       accessibilityLabel={item.label}
       accessibilityState={{ selected: active }}
       style={{ flex: 1, alignItems: 'center', justifyContent: 'center', height: TAB_BAR_HEIGHT - 12 }}
     >
-      <View
-        style={{
-          width: 52,
-          height: 30,
-          borderRadius: RADIUS.pill,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: active ? theme.accentSoft : 'transparent',
-        }}
-      >
+      <View style={{ width: 56, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderRadius: RADIUS.pill,
+            backgroundColor: theme.accentSoft,
+            opacity: on,
+            transform: [{ scaleX: on.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }],
+          }}
+        />
         <Feather name={item.icon} size={20} color={active ? theme.accentText : theme.muted} />
       </View>
       <Text
