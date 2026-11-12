@@ -29,6 +29,11 @@ import {
 } from '../../theme/theme';
 import { useLayout } from '../../theme/useLayout';
 import { FormatEmblem } from '../icons/FormatEmblem';
+import { WordPages } from '../document/WordPages';
+import { PdfPages } from '../document/PdfPages';
+import { SlideDeck } from '../document/SlideDeck';
+import { ArtboardView } from '../document/ArtboardView';
+import { StageToggle } from '../document/PageStage';
 import { Button, Chip, IconButton, TextField } from '../ui/primitives';
 
 const TARGET_SHORT_LABEL: Record<ConvertibleTargetFormat, string> = {
@@ -1181,7 +1186,31 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           )}
 
           {/* CamScanner Viewport Frame */}
-          {(() => {
+          {!isEditing && pdfViewMode === 'camscanner' ? (
+            <PdfPages
+              pdf={file.pdfData}
+              paper={activeScanStyle}
+              highlights={pdfHighlightOn}
+              onActiveChange={setActivePdfPage}
+              tools={
+                <>
+                  <StageToggle
+                    icon="edit-3"
+                    label="Highlights"
+                    active={pdfHighlightOn}
+                    onPress={() => setPdfHighlightOn((v) => !v)}
+                  />
+                  {file.rawUri ? (
+                    <StageToggle
+                      icon="file"
+                      label="Original"
+                      onPress={() => setPdfViewMode('native')}
+                    />
+                  ) : null}
+                </>
+              }
+            />
+          ) : (() => {
             const pageIdx = Math.min(
               activePdfPage,
               file.pdfData.pages.length - 1
@@ -2253,6 +2282,9 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             </View>
           </View>
 
+          {!isEditing && !wordReflow ? (
+            <WordPages doc={file.wordData} fileName={file.name} />
+          ) : (
           <View
             style={[
               styles.wordPageSurface,
@@ -2859,6 +2891,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               </TouchableOpacity>
             )}
           </View>
+          )}
 
           {showWordComments && file.wordData.comments && (
             <View
@@ -3580,6 +3613,24 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               );
             };
 
+            if (!isEditing) {
+              return (
+                <SlideDeck
+                  slides={file.pptxData!}
+                  showNotes={showSpeakerNotes}
+                  onActiveChange={setActiveSlideIdx}
+                  tools={
+                    <StageToggle
+                      icon="message-square"
+                      label="Notes"
+                      active={showSpeakerNotes}
+                      onPress={() => setShowSpeakerNotes((v) => !v)}
+                    />
+                  }
+                />
+              );
+            }
+
             return (
               <>
                 <View
@@ -4072,6 +4123,12 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       ===================================================================== */}
       {file.category === 'canva' && file.canvaData && (
         <View style={styles.engineStack}>
+          {!isEditing ? (
+            <ArtboardView
+              design={file.canvaData}
+              hiddenLayers={hiddenLayers}
+            />
+          ) : (
           <View
             style={[
               styles.canvaStage,
@@ -4229,6 +4286,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               )}
             </View>
           </View>
+          )}
 
           <View
             style={[

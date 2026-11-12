@@ -93,7 +93,7 @@ const MetricsSlide: React.FC<{ s: PptxSlideData }> = ({ s }) => (
         const [head, ...rest] = b.split(/[:—–-]\s/);
         return (
           <View key={i} style={{ flex: 1, padding: 18, borderRadius: 14, backgroundColor: '#F5F6FA', borderTopWidth: 4, borderTopColor: [ORANGE, '#5B47F0', '#12A26A', '#2B6CF6'][i % 4] }}>
-            <Text numberOfLines={2} style={{ fontSize: 19, lineHeight: 24, fontWeight: '800', color: NAVY }}>
+            <Text numberOfLines={4} style={{ fontSize: 16.5, lineHeight: 22, fontWeight: '800', color: NAVY }}>
               {head}
             </Text>
             {rest.length ? (

@@ -416,3 +416,35 @@ export const PageIndicatorPill: React.FC<{
   );
 };
 
+
+/** Compact pill toggle for the canvas toolbar */
+export const StageToggle: React.FC<{
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  active?: boolean;
+  onPress: () => void;
+}> = ({ icon, label, active, onPress }) => {
+  const theme = useTheme();
+  const { isPhone } = useLayout();
+  const idle = theme.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.85)';
+  const fg = active ? '#FFFFFF' : theme.isDark ? '#E6E8EF' : '#2A3042';
+  return (
+    <Touchable
+      onPress={onPress}
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      style={{
+        height: 36,
+        paddingHorizontal: isPhone ? 10 : 12,
+        borderRadius: RADIUS.sm + 2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: active ? theme.accent : idle,
+      }}
+    >
+      <Feather name={icon} size={15} color={fg} />
+      {!isPhone ? <Text style={{ fontSize: 12.5, fontWeight: '700', color: fg }}>{label}</Text> : null}
+    </Touchable>
+  );
+};

@@ -39,6 +39,8 @@ import { SideNav } from './src/components/layout/SideNav';
 import { UniversalViewerStage } from './src/components/engines/UniversalViewerStage';
 import { BottomSheet, SheetAction, Toast, ToastState } from './src/components/ui/overlays';
 import { Button, Overline } from './src/components/ui/primitives';
+import { DocScrollProvider, useDocScrollController } from './src/components/document/DocScroll';
+import { PageIndicatorPill } from './src/components/document/PageStage';
 import { fileMeta } from './src/components/files/FileItems';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { FilesScreen } from './src/screens/FilesScreen';
@@ -141,6 +143,9 @@ function Root() {
     setEditorOpen(false);
     setActiveTab(tab);
   };
+
+  // Lets the page canvas inside the editor follow and drive scrolling
+  const docScroll = useDocScrollController();
 
   const ws = useWorkspace({
     notify,
@@ -254,8 +259,13 @@ function Root() {
 
   const showBottomBar = navMode === 'bottom' && !editorOpen;
   const bottomBarSpace = TAB_BAR_HEIGHT + Math.max(insets.bottom, 10);
-  const contentBottomPad = showBottomBar ? bottomBarSpace + SPACE.xxl : insets.bottom + SPACE.xxxl;
-  const toastOffset = showBottomBar ? bottomBarSpace + SPACE.md : insets.bottom + SPACE.xl;
+  const pageIndicator = editorOpen && docScroll.indicator && docScroll.indicator.total > 1 ? docScroll.indicator : null;
+  const contentBottomPad = showBottomBar
+    ? bottomBarSpace + SPACE.xxl
+    : insets.bottom + SPACE.xxxl + (editorOpen ? 56 : 0);
+  const toastOffset = showBottomBar
+    ? bottomBarSpace + SPACE.md
+    : insets.bottom + SPACE.xl + (pageIndicator ? 52 : 0);
 
   const moreTargets = moreFile
     ? CONVERTIBLE_TARGETS.filter((t) => t.format !== moreFile.category)
@@ -278,7 +288,12 @@ function Root() {
         ) : null}
 
         {fontsLoaded ? (
+        <DocScrollProvider api={docScroll.api}>
         <ScrollView
+          ref={docScroll.scrollRef}
+          onScroll={docScroll.onScroll}
+          scrollEventThrottle={32}
+          onLayout={docScroll.onViewportLayout}
           key={editorOpen ? `editor-${ws.activeFile.id}` : activeTab}
           // minWidth 0 stops wide horizontal carousels from stretching the page
           style={{ flex: 1, minWidth: 0 }}
@@ -290,10 +305,33 @@ function Root() {
             paddingHorizontal: gutter,
           }}
         >
-          <FadeIn style={{ width: '100%', maxWidth: editorOpen ? 1280 : contentMaxWidth, alignSelf: 'center' }}>
-            {renderContent()}
-          </FadeIn>
+          <View ref={docScroll.contentRef} collapsable={false} onLayout={docScroll.onWrapperLayout}>
+            <FadeIn style={{ width: '100%', maxWidth: editorOpen ? 1280 : contentMaxWidth, alignSelf: 'center' }}>
+              {renderContent()}
+            </FadeIn>
+          </View>
         </ScrollView>
+        </DocScrollProvider>
+        ) : null}
+
+        {pageIndicator ? (
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: 'absolute',
+              left: layout.navWidth,
+              right: 0,
+              bottom: insets.bottom + SPACE.lg,
+              alignItems: 'center',
+            }}
+          >
+            <PageIndicatorPill
+              current={pageIndicator.current}
+              total={pageIndicator.total}
+              unit={pageIndicator.unit}
+              onJump={pageIndicator.onJump}
+            />
+          </View>
         ) : null}
 
         {fontsLoaded && showBottomBar ? (
