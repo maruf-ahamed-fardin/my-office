@@ -1,71 +1,68 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FileCategory } from '../../core/file-types';
-import { MONO_FONT, NATIVE_FORMAT_PALETTE } from '../../theme/theme';
+import { useTheme } from '../../theme/ThemeContext';
+import { NATIVE_FORMAT_PALETTE, formatInk } from '../../theme/theme';
 
 interface FormatEmblemProps {
   category: FileCategory;
   extension?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** Show the small extension label under the icon */
+  showLabel?: boolean;
 }
+
+const DIMS = {
+  sm: { box: 36, radius: 10, icon: 20, font: 0 },
+  md: { box: 46, radius: 13, icon: 24, font: 0 },
+  lg: { box: 54, radius: 15, icon: 26, font: 8.5 },
+  xl: { box: 68, radius: 20, icon: 32, font: 10 },
+} as const;
 
 export const FormatEmblem: React.FC<FormatEmblemProps> = ({
   category,
   extension,
   size = 'md',
+  showLabel,
 }) => {
+  const theme = useTheme();
   const palette = NATIVE_FORMAT_PALETTE[category] || NATIVE_FORMAT_PALETTE.binary;
-
-  const dimensions =
-    size === 'sm'
-      ? { box: 34, radius: 8, icon: 15, font: 7.5 }
-      : size === 'lg'
-      ? { box: 44, radius: 10, icon: 20, font: 9 }
-      : { box: 38, radius: 8, icon: 17, font: 8 };
+  const ink = formatInk(category, theme);
+  const d = DIMS[size];
+  const withLabel = showLabel ?? d.font > 0;
 
   return (
     <View
-      style={[
-        styles.container,
-        {
-          width: dimensions.box,
-          height: dimensions.box,
-          borderRadius: dimensions.radius,
-          backgroundColor: palette.tintBg,
-          borderColor: palette.borderHex,
-        },
-      ]}
+      style={{
+        width: d.box,
+        height: d.box,
+        borderRadius: d.radius,
+        backgroundColor: palette.tintBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+      }}
     >
       <MaterialCommunityIcons
         name={palette.iconName}
-        size={dimensions.icon}
-        color={palette.textHex}
+        size={withLabel ? d.icon - 4 : d.icon}
+        color={ink}
       />
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.badgeText,
-          { color: palette.textHex, fontSize: dimensions.font },
-        ]}
-      >
-        {(extension || palette.shortBadge).toUpperCase().slice(0, 4)}
-      </Text>
+      {withLabel ? (
+        <Text
+          numberOfLines={1}
+          style={{
+            color: ink,
+            fontSize: d.font || 8,
+            fontWeight: '800',
+            letterSpacing: 0.3,
+            marginTop: 1,
+          }}
+        >
+          {(extension || palette.shortBadge).toUpperCase().slice(0, 4)}
+        </Text>
+      ) : null}
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  badgeText: {
-    fontFamily: MONO_FONT,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-    marginTop: 1,
-  },
-});
