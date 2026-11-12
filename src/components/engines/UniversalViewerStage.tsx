@@ -18,8 +18,25 @@ import {
   exportAndShareConvertedFile,
 } from '../../core/format-converter';
 import { recalculateSheetFormulas } from '../../core/formula-engine';
-import { AppThemeColors, MONO_FONT } from '../../theme/theme';
+import {
+  AppThemeColors,
+  elevation,
+  MONO_FONT,
+  NATIVE_FORMAT_PALETTE,
+  RADIUS,
+  SPACE,
+  TYPE,
+} from '../../theme/theme';
+import { useLayout } from '../../theme/useLayout';
 import { FormatEmblem } from '../icons/FormatEmblem';
+import { Button, Chip, IconButton, TextField } from '../ui/primitives';
+
+const TARGET_SHORT_LABEL: Record<ConvertibleTargetFormat, string> = {
+  pdf: 'PDF',
+  word: 'Word',
+  pptx: 'Slides',
+  excel: 'Sheet',
+};
 
 interface UniversalViewerStageProps {
   file: UniversalFileItem;
@@ -63,7 +80,7 @@ const CAMSCANNER_FILTERS: {
     mutedColor: '#71717A',
     accentColor: '#E11D48',
     highlightBg: '#FEF08A',
-    badgeLabel: 'MAGIC COLOR // 300 DPI',
+    badgeLabel: 'Magic Color',
   },
   {
     id: 'original',
@@ -75,7 +92,7 @@ const CAMSCANNER_FILTERS: {
     mutedColor: '#78716C',
     accentColor: '#B45309',
     highlightBg: '#FDE68A',
-    badgeLabel: 'ORIGINAL PAPER // RAW',
+    badgeLabel: 'Original',
   },
   {
     id: 'bw',
@@ -87,7 +104,7 @@ const CAMSCANNER_FILTERS: {
     mutedColor: '#52525B',
     accentColor: '#000000',
     highlightBg: '#E4E4E7',
-    badgeLabel: 'B&W HIGH CONTRAST',
+    badgeLabel: 'B&W',
   },
   {
     id: 'grayscale',
@@ -99,7 +116,7 @@ const CAMSCANNER_FILTERS: {
     mutedColor: '#71717A',
     accentColor: '#3F3F46',
     highlightBg: '#E4E4E7',
-    badgeLabel: 'GRAYSCALE // 240 DPI',
+    badgeLabel: 'Grayscale',
   },
   {
     id: 'night',
@@ -111,9 +128,27 @@ const CAMSCANNER_FILTERS: {
     mutedColor: '#71717A',
     accentColor: '#3B82F6',
     highlightBg: 'rgba(59, 130, 246, 0.24)',
-    badgeLabel: 'CARBON DARK // INVERTED',
+    badgeLabel: 'Dark',
   },
 ];
+
+/** Tool buttons: horizontal scroller on phones, wrapping row elsewhere */
+const ToolRow: React.FC<{ scroll: boolean; children: React.ReactNode }> = ({
+  scroll,
+  children,
+}) =>
+  scroll ? (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ width: '100%', flexGrow: 0 }}
+      contentContainerStyle={[styles.rowCenterGap, { paddingRight: SPACE.xs }]}
+    >
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.rowCenterGap, { flexWrap: 'wrap' }]}>{children}</View>
+  );
 
 export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   file,
@@ -127,6 +162,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   const { width: windowWidth } = useWindowDimensions();
   const isCompact = windowWidth < 380;
   const isMobile = windowWidth < 680;
+  const { isPhone } = useLayout();
 
   // Universal Live Editor State
   const [isEditing, setIsEditing] = useState(false);
@@ -468,301 +504,216 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
     }
   };
 
+  const handleExportCurrent = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    onShowToast(`Preparing ${file.extension}...`);
+    const target = (
+      ['pdf', 'word', 'pptx', 'excel'].includes(file.category)
+        ? file.category
+        : 'pdf'
+    ) as ConvertibleTargetFormat;
+    const res = await exportAndShareConvertedFile(file, target);
+    setIsExporting(false);
+    onShowToast(res.message);
+  };
+
+  const renderHeaderActions = () => (
+    <View style={[styles.headerActions, isPhone && { flex: 1 }]}>
+      {(undoStack.length > 0 || redoStack.length > 0) && (
+        <>
+          <IconButton
+            icon="rotate-ccw"
+            onPress={handleUndo}
+            disabled={undoStack.length === 0}
+            variant="soft"
+            accessibilityLabel="Undo"
+          />
+          <IconButton
+            icon="rotate-cw"
+            onPress={handleRedo}
+            disabled={redoStack.length === 0}
+            variant="soft"
+            accessibilityLabel="Redo"
+          />
+        </>
+      )}
+      <IconButton
+        icon="search"
+        onPress={() => setShowFindReplace((v) => !v)}
+        variant={showFindReplace ? 'active' : 'soft'}
+        accessibilityLabel="Find and replace"
+      />
+      <Button
+        label={isEditing ? 'Done' : 'Edit'}
+        icon={isEditing ? 'check' : 'edit-3'}
+        variant={isEditing ? 'primary' : 'soft'}
+        size="md"
+        flex={isPhone}
+        onPress={toggleEditMode}
+        style={isEditing ? { backgroundColor: theme.success } : undefined}
+      />
+      <Button
+        label={isExporting ? 'Saving' : 'Export'}
+        icon="share"
+        variant="primary"
+        size="md"
+        flex={isPhone}
+        loading={isExporting}
+        onPress={handleExportCurrent}
+      />
+    </View>
+  );
+
   return (
     <View style={styles.container}>
-      {/* 1. Inspector & Live Editor Document Header */}
+      {/* 1. Document Header — title bar, actions, find & replace, convert */}
       <View
         style={[
           styles.headerCard,
+          elevation(theme, 1),
           {
             backgroundColor: theme.card,
             borderColor: isEditing ? theme.accent : theme.border,
           },
         ]}
       >
-        <View style={styles.toolbarWrapRow}>
-          <View style={styles.rowCenterFlex}>
-            <TouchableOpacity
-              onPress={onBack}
-              activeOpacity={0.75}
-              style={[
-                styles.backBtn,
-                { backgroundColor: theme.cardAlt, borderColor: theme.border },
-              ]}
-            >
-              <Feather name="arrow-left" size={15} color={theme.text} />
-            </TouchableOpacity>
-            <FormatEmblem
-              category={file.category}
-              extension={file.extension}
-              size="sm"
-            />
-            <View style={styles.docTitleCol}>
-              {isEditing ? (
-                <TextInput
-                  value={file.name}
-                  onChangeText={updateFileName}
-                  style={[
-                    styles.docTitleInput,
-                    {
-                      color: theme.text,
-                      borderColor: theme.accent,
-                      backgroundColor: theme.bg,
-                    },
-                  ]}
-                  placeholder="Document filename..."
-                  placeholderTextColor={theme.muted}
-                />
-              ) : (
-                <Text
-                  numberOfLines={1}
-                  style={[styles.docTitle, { color: theme.text }]}
-                >
-                  {file.name}
-                </Text>
-              )}
+        <View style={styles.headerTopRow}>
+          <IconButton
+            icon="arrow-left"
+            onPress={onBack}
+            variant="soft"
+            accessibilityLabel="Back"
+          />
+          <FormatEmblem
+            category={file.category}
+            extension={file.extension}
+            size="md"
+          />
+          <View style={styles.docTitleCol}>
+            {isEditing ? (
+              <TextInput
+                value={file.name}
+                onChangeText={updateFileName}
+                style={[
+                  styles.docTitleInput,
+                  {
+                    color: theme.text,
+                    borderColor: theme.accent,
+                    backgroundColor: theme.cardAlt,
+                  },
+                ]}
+                placeholder="Document name"
+                placeholderTextColor={theme.muted}
+              />
+            ) : (
               <Text
                 numberOfLines={1}
-                style={[styles.docMetaMono, { color: theme.muted }]}
+                style={[TYPE.subhead, { color: theme.text }]}
               >
-                {file.extension} • {file.sizeFormatted} • {file.updatedAt}
+                {file.name}
               </Text>
-            </View>
-          </View>
-
-          <View style={styles.rowCenterGap}>
-            {/* Undo / Redo History Buttons */}
-            {(undoStack.length > 0 || redoStack.length > 0) && (
-              <>
-                <TouchableOpacity
-                  onPress={handleUndo}
-                  disabled={undoStack.length === 0}
-                  activeOpacity={0.75}
-                  style={[
-                    styles.iconToolBtn,
-                    {
-                      backgroundColor: theme.cardAlt,
-                      borderColor: theme.border,
-                      opacity: undoStack.length === 0 ? 0.4 : 1,
-                    },
-                  ]}
-                >
-                  <Feather name="rotate-ccw" size={13} color={theme.text} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleRedo}
-                  disabled={redoStack.length === 0}
-                  activeOpacity={0.75}
-                  style={[
-                    styles.iconToolBtn,
-                    {
-                      backgroundColor: theme.cardAlt,
-                      borderColor: theme.border,
-                      opacity: redoStack.length === 0 ? 0.4 : 1,
-                    },
-                  ]}
-                >
-                  <Feather name="rotate-cw" size={13} color={theme.text} />
-                </TouchableOpacity>
-              </>
             )}
-
-            {/* In-Document Find & Replace Toggle */}
-            <TouchableOpacity
-              onPress={() => setShowFindReplace((v) => !v)}
-              activeOpacity={0.75}
-              style={[
-                styles.iconToolBtn,
-                {
-                  backgroundColor: showFindReplace
-                    ? theme.primaryBg
-                    : theme.cardAlt,
-                  borderColor: showFindReplace ? theme.primaryBg : theme.border,
-                },
-              ]}
+            <Text
+              numberOfLines={1}
+              style={[styles.docMeta, { color: theme.muted }]}
             >
-              <Feather
-                name="search"
-                size={13}
-                color={showFindReplace ? theme.primaryText : theme.text}
-              />
-            </TouchableOpacity>
-
-            {/* Universal Edit / Save Toggle Button */}
-            <TouchableOpacity
-              onPress={toggleEditMode}
-              activeOpacity={0.8}
-              style={[
-                styles.editToggleBtn,
-                {
-                  backgroundColor: isEditing ? theme.success : theme.cardAlt,
-                  borderColor: isEditing ? theme.success : theme.border,
-                },
-              ]}
-            >
-              <Feather
-                name={isEditing ? 'check' : 'edit-3'}
-                size={13}
-                color={isEditing ? '#FFFFFF' : theme.text}
-              />
-              <Text
-                style={[
-                  styles.editToggleBtnText,
-                  { color: isEditing ? '#FFFFFF' : theme.text },
-                ]}
-              >
-                {isEditing ? 'Save' : 'Edit'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Export / Share Button */}
-            <TouchableOpacity
-              onPress={async () => {
-                if (isExporting) return;
-                setIsExporting(true);
-                onShowToast(`Building ${file.extension}...`);
-                const target = (
-                  ['pdf', 'word', 'pptx', 'excel'].includes(file.category)
-                    ? file.category
-                    : 'pdf'
-                ) as ConvertibleTargetFormat;
-                const res = await exportAndShareConvertedFile(file, target);
-                setIsExporting(false);
-                onShowToast(res.message);
-              }}
-              activeOpacity={0.8}
-              style={[
-                styles.exportBtn,
-                {
-                  backgroundColor: isExporting
-                    ? theme.cardAlt
-                    : theme.primaryBg,
-                },
-              ]}
-            >
-              <Feather
-                name="share"
-                size={13}
-                color={isExporting ? theme.subtext : theme.primaryText}
-              />
-              <Text
-                style={[
-                  styles.exportBtnText,
-                  { color: isExporting ? theme.subtext : theme.primaryText },
-                ]}
-              >
-                {isExporting ? 'Saving...' : 'Export'}
-              </Text>
-            </TouchableOpacity>
+              {NATIVE_FORMAT_PALETTE[file.category]?.label || file.extension} ·{' '}
+              {file.sizeFormatted} · {file.updatedAt}
+            </Text>
           </View>
+
+          {!isPhone && renderHeaderActions()}
         </View>
 
-        {/* Live Editing Banner when isEditing is ON */}
+        {isPhone && (
+          <View style={styles.headerActionsPhoneRow}>{renderHeaderActions()}</View>
+        )}
+
+        {/* Friendly editing indicator */}
         {isEditing && (
           <View
             style={[
               styles.editActiveBanner,
-              {
-                backgroundColor: theme.cardAlt,
-                borderColor: theme.border,
-              },
+              { backgroundColor: theme.accentSoft },
             ]}
           >
-            <View style={styles.rowCenterFlex}>
-              <View
-                style={[
-                  styles.scanGreenDot,
-                  { backgroundColor: theme.accent },
-                ]}
-              />
-              <Text
-                numberOfLines={1}
-                style={[styles.editBannerText, { color: theme.text }]}
-              >
-                LIVE EDITOR ACTIVE — All changes auto-sync to Export &amp; Format Compiler
-              </Text>
-            </View>
+            <View
+              style={[styles.scanGreenDot, { backgroundColor: theme.accent }]}
+            />
+            <Text
+              numberOfLines={1}
+              style={[styles.editBannerText, { color: theme.accentText }]}
+            >
+              Editing — changes save automatically
+            </Text>
           </View>
         )}
 
-        {/* In-Document Find & Replace Drawer */}
+        {/* Find & Replace drawer */}
         {showFindReplace && (
           <View
             style={[
               styles.findReplaceBar,
-              {
-                backgroundColor: theme.cardAlt,
-                borderColor: theme.border,
-              },
+              { backgroundColor: theme.cardAlt, borderColor: theme.border },
             ]}
           >
             <View style={styles.rowBetween}>
-              <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                IN-DOCUMENT FIND &amp; REPLACE
+              <Text style={[styles.drawerTitle, { color: theme.text }]}>
+                Find & replace
               </Text>
-              <TouchableOpacity onPress={() => setShowFindReplace(false)}>
-                <Feather name="x" size={13} color={theme.subtext} />
-              </TouchableOpacity>
+              <IconButton
+                icon="x"
+                size={32}
+                variant="ghost"
+                onPress={() => setShowFindReplace(false)}
+                accessibilityLabel="Close find and replace"
+              />
             </View>
-            <View style={styles.findReplaceInputsRow}>
-              <TextInput
+            <View
+              style={[
+                styles.findReplaceInputsRow,
+                isPhone && { flexDirection: 'column', alignItems: 'stretch' },
+              ]}
+            >
+              <TextField
                 value={findQuery}
                 onChangeText={setFindQuery}
-                placeholder="Find text..."
-                placeholderTextColor={theme.muted}
+                placeholder="Find"
+                icon="search"
+                autoCapitalize="none"
                 style={[
-                  styles.inlineEditInputSm,
-                  {
-                    flex: 1,
-                    minWidth: 110,
-                    color: theme.text,
-                    backgroundColor: theme.bg,
-                    borderColor: theme.border,
-                  },
+                  { backgroundColor: theme.card },
+                  !isPhone && { flex: 1 },
                 ]}
               />
-              <TextInput
+              <TextField
                 value={replaceQuery}
                 onChangeText={setReplaceQuery}
-                placeholder="Replace with..."
-                placeholderTextColor={theme.muted}
+                placeholder="Replace with"
+                icon="corner-down-right"
+                autoCapitalize="none"
                 style={[
-                  styles.inlineEditInputSm,
-                  {
-                    flex: 1,
-                    minWidth: 110,
-                    color: theme.text,
-                    backgroundColor: theme.bg,
-                    borderColor: theme.border,
-                  },
+                  { backgroundColor: theme.card },
+                  !isPhone && { flex: 1 },
                 ]}
               />
-              <TouchableOpacity
+              <Button
+                label="Replace all"
+                icon="repeat"
                 onPress={handleExecuteReplaceAll}
-                style={[
-                  styles.toolBtnSm,
-                  {
-                    backgroundColor: theme.primaryBg,
-                    borderColor: theme.primaryBg,
-                  },
-                ]}
-              >
-                <Text
-                  style={[styles.toolBtnSmText, { color: theme.primaryText }]}
-                >
-                  Replace All
-                </Text>
-              </TouchableOpacity>
+                fullWidth={isPhone}
+              />
             </View>
           </View>
         )}
 
-        {/* Bidirectional Format Compiler Strip */}
+        {/* Convert strip */}
         <View
           style={[styles.converterStrip, { borderTopColor: theme.border }]}
         >
           <Text style={[styles.converterStripLabel, { color: theme.muted }]}>
-            COMPILE:
+            Convert to
           </Text>
           <ScrollView
             horizontal
@@ -770,27 +721,16 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             contentContainerStyle={styles.converterPillsRow}
           >
             {availableTargets.map((target) => (
-              <TouchableOpacity
+              <Chip
                 key={target.format}
-                activeOpacity={0.78}
+                label={TARGET_SHORT_LABEL[target.format] || target.ext}
+                dotColor={NATIVE_FORMAT_PALETTE[target.format].solidHex}
                 onPress={() => onConvertFormat(file, target.format)}
-                style={[
-                  styles.convertChip,
-                  {
-                    backgroundColor: theme.cardAlt,
-                    borderColor: theme.border,
-                  },
-                ]}
-              >
-                <Text style={[styles.convertChipText, { color: theme.text }]}>
-                  {file.extension} → {target.ext}
-                </Text>
-              </TouchableOpacity>
+              />
             ))}
           </ScrollView>
         </View>
       </View>
-
       {/* =====================================================================
           ENGINE 1: ADOBE PDF — CAMSCANNER PRO HD READER, OCR & LIVE PDF EDITOR
       ===================================================================== */}
@@ -811,11 +751,11 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   color={theme.text}
                 />
                 <Text style={[styles.toolbarTitle, { color: theme.text }]}>
-                  Scanner &amp; PDF Editor
+                  PDF tools
                 </Text>
               </View>
 
-              <View style={[styles.rowCenterGap, { flexWrap: 'wrap' }]}>
+              <ToolRow scroll={isPhone}>
                 <TouchableOpacity
                   activeOpacity={0.78}
                   onPress={toggleEditMode}
@@ -958,7 +898,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     e-Sign
                   </Text>
                 </TouchableOpacity>
-              </View>
+              </ToolRow>
             </View>
 
             {/* 5 CamScanner LUT Filter Pills */}
@@ -1017,7 +957,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             >
               <View style={styles.rowBetween}>
                 <Text style={[styles.toolbarTitle, { color: theme.text }]}>
-                  Document Watermark Stamp
+                  Watermark
                 </Text>
                 <TouchableOpacity onPress={() => setShowWatermarkBox(false)}>
                   <Feather name="x" size={14} color={theme.subtext} />
@@ -1124,7 +1064,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       { color: theme.primaryText },
                     ]}
                   >
-                    Apply Stamp
+                    Apply
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1144,17 +1084,17 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             >
               <View style={styles.rowBetween}>
                 <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                  OCR STREAM // PAGE {activePdfPage + 1}
+                  Extracted text · Page {activePdfPage + 1}
                 </Text>
                 <TouchableOpacity onPress={() => onConvertFormat(file, 'word')}>
                   <Text
                     style={{
                       color: theme.text,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: '600',
                     }}
                   >
-                    Compile to DOCX →
+                    Convert to Word →
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1183,7 +1123,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               ]}
             >
               <Text style={[styles.toolbarTitle, { color: theme.text }]}>
-                SHA-256 Digital Signature Stamp
+                Digital signature
               </Text>
               <TextInput
                 value={pdfSignerName}
@@ -1214,7 +1154,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       signerName: pdfSignerName,
                     }));
                     setShowSignBox(false);
-                    onShowToast('Document sealed with SHA-256 stamp');
+                    onShowToast('Document signed');
                   }}
                   style={[
                     styles.toolBtnSm,
@@ -1230,7 +1170,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       { color: theme.primaryText },
                     ]}
                   >
-                    Stamp &amp; Seal
+                    Sign document
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1400,7 +1340,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           },
                         ]}
                       >
-                        {pdfHighlightOn ? 'HL: ON' : 'HL: OFF'}
+                        {pdfHighlightOn ? 'Highlights on' : 'Highlights off'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -1564,7 +1504,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                               { color: activeScanStyle.mutedColor },
                             ]}
                           >
-                            CAMERA / GALLERY SCAN LAYER • 300 DPI ENHANCED
+                            Scanned image
                           </Text>
                         </View>
                       </View>
@@ -1986,11 +1926,11 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                             style={{
                               fontFamily: MONO_FONT,
                               color: activeScanStyle.mutedColor,
-                              fontSize: 9.5,
+                              fontSize: 12,
                               fontWeight: '600',
                             }}
                           >
-                            CRYPTOGRAPHIC SIGNATURE SEAL
+                            DIGITALLY SIGNED BY
                           </Text>
                           <Text
                             style={[
@@ -2012,7 +1952,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                             style={{
                               fontFamily: MONO_FONT,
                               color: activeScanStyle.mutedColor,
-                              fontSize: 9.5,
+                              fontSize: 12,
                             }}
                           >
                             SHA-256:{' '}
@@ -2030,7 +1970,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                             style={{
                               fontFamily: MONO_FONT,
                               color: '#065F46',
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: '700',
                               marginLeft: 4,
                             }}
@@ -2068,13 +2008,12 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                         <View style={styles.rowBetween}>
                           <Text
                             style={{
-                              fontFamily: MONO_FONT,
                               color: isCurr ? theme.text : theme.muted,
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: '600',
                             }}
                           >
-                            PAGE 0{idx + 1}
+                            Page {idx + 1}
                           </Text>
                           {isEditing && file.pdfData!.pages.length > 1 && (
                             <TouchableOpacity
@@ -2103,7 +2042,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           numberOfLines={1}
                           style={{
                             color: theme.subtext,
-                            fontSize: 11,
+                            fontSize: 12.5,
                             marginTop: 2,
                           }}
                         >
@@ -2356,7 +2295,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             {isEditing ? (
               <View style={{ marginBottom: 14, gap: 6 }}>
                 <Text style={[styles.fieldEditLabel, { color: '#71717A' }]}>
-                  DOCUMENT TITLE &amp; AUTHOR
+                  Title & author
                 </Text>
                 <TextInput
                   value={file.wordData.title}
@@ -2431,7 +2370,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       <Text
                         style={[styles.fieldEditLabel, { color: '#71717A' }]}
                       >
-                        SECTION {sIdx + 1} HEADING
+                        Section {sIdx + 1} heading
                       </Text>
                       {file.wordData!.sections.length > 1 && (
                         <TouchableOpacity
@@ -2956,9 +2895,8 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     </Text>
                     <Text
                       style={{
-                        fontFamily: MONO_FONT,
                         color: theme.muted,
-                        fontSize: 10,
+                        fontSize: 12,
                       }}
                     >
                       {c.time}
@@ -3047,7 +2985,9 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                         style={[
                           styles.kpiCard,
                           {
-                            width: isMobile ? '48.6%' : '23.8%',
+                            flexGrow: 1,
+                            flexBasis: isMobile ? '40%' : '20%',
+                            minWidth: isCompact ? 130 : 150,
                             backgroundColor: theme.card,
                             borderColor: theme.border,
                           },
@@ -3194,7 +3134,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     <Text
                       style={[styles.monoSectionLabel, { color: theme.muted }]}
                     >
-                      INSERT FX:
+                      Insert:
                     </Text>
                     {[
                       {
@@ -3454,7 +3394,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                                 style={{
                                   fontFamily: MONO_FONT,
                                   color: theme.muted,
-                                  fontSize: 10,
+                                  fontSize: 12,
                                 }}
                               >
                                 {rowIndex + 2}
@@ -3499,7 +3439,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                                           isTotal || colIndex === 0
                                             ? '600'
                                             : '400',
-                                        fontSize: 11.5,
+                                        fontSize: 13,
                                         padding: 0,
                                       }}
                                     />
@@ -3512,7 +3452,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                                           isTotal || colIndex === 0
                                             ? '600'
                                             : '400',
-                                        fontSize: 11.5,
+                                        fontSize: 13,
                                       }}
                                     >
                                       {String(row[colIndex] ?? '')}
@@ -3702,7 +3642,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                         </Text>
                       </TouchableOpacity>
                       <Text style={[styles.pptKicker, { color: theme.muted }]}>
-                        0{slide.slideNumber} / 0{file.pptxData.length}
+                        {slide.slideNumber} / {file.pptxData.length}
                       </Text>
                     </View>
                   </View>
@@ -3896,9 +3836,8 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       >
                         <Text
                           style={{
-                            fontFamily: MONO_FONT,
                             color: theme.text,
-                            fontSize: 10.5,
+                            fontSize: 12,
                             fontWeight: '600',
                           }}
                         >
@@ -3976,13 +3915,12 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                         <View style={styles.rowBetween}>
                           <Text
                             style={{
-                              fontFamily: MONO_FONT,
                               color: active ? theme.text : theme.muted,
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: '600',
                             }}
                           >
-                            SLIDE 0{idx + 1}
+                            Slide {idx + 1}
                           </Text>
                           {isEditing && file.pptxData!.length > 1 && (
                             <TouchableOpacity
@@ -4006,7 +3944,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           numberOfLines={1}
                           style={{
                             color: theme.subtext,
-                            fontSize: 11.5,
+                            fontSize: 13,
                             fontWeight: '500',
                             marginTop: 2,
                           }}
@@ -4083,7 +4021,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                         <TouchableOpacity
                           onPress={() => setShowSpeakerNotes(false)}
                         >
-                          <Text style={{ color: theme.subtext, fontSize: 11 }}>
+                          <Text style={{ color: theme.subtext, fontSize: 12.5 }}>
                             Hide
                           </Text>
                         </TouchableOpacity>
@@ -4202,7 +4140,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   <Text
                     style={[styles.fieldEditLabel, { color: theme.muted }]}
                   >
-                    HEADLINE, SUBHEADLINE &amp; CTA BUTTON
+                    Headline, subheadline & button
                   </Text>
                   <TextInput
                     value={file.canvaData.headline}
@@ -4322,7 +4260,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     style={{
                       fontFamily: MONO_FONT,
                       color: theme.text,
-                      fontSize: 10.5,
+                      fontSize: 12,
                       fontWeight: '600',
                     }}
                   >
@@ -4341,9 +4279,9 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           >
             <View style={[styles.rowBetween, { marginBottom: 10 }]}>
               <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                LAYER HIERARCHY ({file.canvaData.layers.length})
+                Layers ({file.canvaData.layers.length})
               </Text>
-              <Text style={{ color: theme.subtext, fontSize: 11 }}>
+              <Text style={{ color: theme.subtext, fontSize: 12.5 }}>
                 {isEditing ? 'Edit layer names & specs' : 'Tap to toggle visibility'}
               </Text>
             </View>
@@ -4453,9 +4391,8 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           </Text>
                           <Text
                             style={{
-                              fontFamily: MONO_FONT,
                               color: theme.muted,
-                              fontSize: 10,
+                              fontSize: 12,
                               marginTop: 2,
                             }}
                           >
@@ -4522,13 +4459,13 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     <Text
                       style={[styles.monoSectionLabel, { color: theme.muted }]}
                     >
-                      ZIP CENTRAL DIRECTORY (
+                      Archive contents (
                       {file.codeData.archiveEntries.length})
                     </Text>
                     <Text
                       style={[styles.monoSectionLabel, { color: theme.muted }]}
                     >
-                      TAP FILE TO INSPECT / EDIT
+                      Tap a file to view or edit
                     </Text>
                   </View>
 
@@ -4566,7 +4503,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                             style={{
                               fontFamily: MONO_FONT,
                               color: theme.text,
-                              fontSize: 11.5,
+                              fontSize: 13,
                               marginLeft: 8,
                               flex: 1,
                             }}
@@ -4578,7 +4515,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           style={{
                             fontFamily: MONO_FONT,
                             color: theme.muted,
-                            fontSize: 10.5,
+                            fontSize: 12,
                           }}
                         >
                           {entry.sizeBytes} B
@@ -4601,8 +4538,8 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               <View style={[styles.rowBetween, { marginBottom: 8 }]}>
                 <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
                   {selectedArchivePath
-                    ? `BUFFER // ${selectedArchivePath}`
-                    : `${file.extension} SOURCE EDITOR`}
+                    ? selectedArchivePath
+                    : `${file.extension} source`}
                 </Text>
                 <View style={styles.rowCenterGap}>
                   <TouchableOpacity
@@ -4634,7 +4571,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                   <Text
                     style={[styles.monoSectionLabel, { color: theme.muted }]}
                   >
-                    {file.codeData.lineCount} LINES
+                    {file.codeData.lineCount} lines
                   </Text>
                 </View>
               </View>
@@ -4689,7 +4626,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           >
             <View style={[styles.rowBetween, { marginBottom: 8 }]}>
               <Text style={[styles.monoSectionLabel, { color: theme.muted }]}>
-                HEXADECIMAL STREAM INSPECTOR
+                Binary inspector
               </Text>
               <Text style={[styles.monoSectionLabel, { color: theme.subtext }]}>
                 MAGIC: {file.mediaBinaryData.magicBytesHex}
@@ -4777,20 +4714,20 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    gap: 12,
+    gap: SPACE.lg,
   },
   engineStack: {
-    gap: 12,
+    gap: SPACE.lg,
   },
   headerCard: {
     borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: RADIUS.xl,
+    padding: SPACE.lg,
   },
   controlBarCard: {
     borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: RADIUS.xl,
+    padding: SPACE.lg,
   },
   rowBetween: {
     flexDirection: 'row',
@@ -4810,7 +4747,32 @@ const styles = StyleSheet.create({
   rowCenterGap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACE.sm,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    flexShrink: 0,
+  },
+  headerActionsPhoneRow: {
+    flexDirection: 'row',
+    marginTop: SPACE.md,
+  },
+  docMeta: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  drawerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   rowCenterFlex: {
     flexDirection: 'row',
@@ -4823,23 +4785,24 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: SPACE.md,
   },
   toolbarTitle: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    marginLeft: 6,
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    marginLeft: SPACE.sm,
   },
   monoSectionLabel: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.4,
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
   backBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 7,
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -4849,7 +4812,6 @@ const styles = StyleSheet.create({
   docTitleCol: {
     flex: 1,
     minWidth: 0,
-    marginHorizontal: 10,
   },
   docTitle: {
     fontSize: 13.5,
@@ -4857,22 +4819,21 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   docTitleInput: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '600',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    borderWidth: 1.5,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   docMetaMono: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
     marginTop: 2,
   },
   editToggleBtn: {
-    height: 32,
+    height: 40,
     paddingHorizontal: 11,
-    borderRadius: 7,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -4881,13 +4842,13 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   editToggleBtnText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   exportBtn: {
-    height: 32,
+    height: 40,
     paddingHorizontal: 11,
-    borderRadius: 7,
+    borderRadius: RADIUS.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -4895,85 +4856,84 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   exportBtnText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   editActiveBanner: {
-    marginTop: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 1,
+    marginTop: SPACE.md,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
   },
   editBannerText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: '600',
   },
   converterStrip: {
-    marginTop: 10,
-    paddingTop: 10,
+    marginTop: SPACE.md,
+    paddingTop: SPACE.md,
     borderTopWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
   },
   converterStripLabel: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: '600',
-    marginRight: 8,
+    marginRight: SPACE.md,
   },
   converterPillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACE.sm,
+    paddingRight: SPACE.xs,
   },
   convertChip: {
-    height: 26,
+    height: 32,
     paddingHorizontal: 9,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   convertChipText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   toolBtnSm: {
-    height: 28,
-    paddingHorizontal: 9,
-    borderRadius: 6,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
   },
   toolBtnSmText: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: '600',
   },
   filterModeBtn: {
-    height: 28,
-    paddingHorizontal: 10,
-    borderRadius: 6,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterModeBtnText: {
-    fontSize: 11.5,
+    fontSize: 13,
   },
   ocrTextStream: {
-    fontFamily: MONO_FONT,
-    fontSize: 11.5,
-    lineHeight: 18,
-    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: SPACE.sm,
   },
   camScannerStageOuter: {
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
   scannerControlsWrap: {
@@ -4991,11 +4951,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   scanBadgePill: {
-    height: 26,
+    height: 32,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   scanGreenDot: {
@@ -5005,45 +4965,42 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   scanBadgeText: {
-    fontFamily: MONO_FONT,
-    fontSize: 9.5,
+    fontSize: 12,
     fontWeight: '600',
   },
   segmentedControl: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    padding: 2,
-    gap: 2,
+    padding: 3,
+    gap: 3,
   },
   segmentItem: {
-    height: 22,
-    paddingHorizontal: 7,
-    borderRadius: 4,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   segmentText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   highlightToggleBtn: {
-    height: 26,
-    paddingHorizontal: 8,
-    borderRadius: 6,
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   highlightToggleText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   scannedPaperSheet: {
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     position: 'relative',
   },
@@ -5083,8 +5040,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   pdfHeaderMono: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   pdfSheetTitle: {
@@ -5093,7 +5049,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   pdfTermsBox: {
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     padding: 12,
     borderWidth: 1,
     marginBottom: 4,
@@ -5117,13 +5073,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#D1FAE5',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 5,
+    borderRadius: RADIUS.sm,
     flexShrink: 0,
   },
   pageThumbCard: {
     width: 132,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     padding: 9,
   },
   addPageThumbBtn: {
@@ -5131,38 +5087,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
   },
   fieldEditLabel: {
-    fontFamily: MONO_FONT,
-    fontSize: 9.5,
+    fontSize: 12,
     fontWeight: '600',
     marginBottom: 4,
   },
   inlineEditInput: {
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 10,
     paddingVertical: 7,
     fontSize: 13.5,
   },
   inlineEditInputSm: {
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 8,
     paddingVertical: 5,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   inlineEditMultiline: {
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 19,
     minHeight: 62,
     textAlignVertical: 'top',
@@ -5170,7 +5125,7 @@ const styles = StyleSheet.create({
   editableBlockBox: {
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     padding: 10,
   },
   editKeyTermRow: {
@@ -5182,10 +5137,10 @@ const styles = StyleSheet.create({
     padding: 6,
   },
   addBlockBtn: {
-    height: 30,
+    height: 36,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -5193,12 +5148,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   addBlockBtnText: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: '600',
   },
   wordPageSurface: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
   },
   wordHeaderRow: {
     flexDirection: 'row',
@@ -5210,15 +5165,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   wordConfidentialText: {
-    fontFamily: MONO_FONT,
     color: '#2563EB',
-    fontSize: 9.5,
+    fontSize: 12,
     fontWeight: '600',
   },
   wordCountText: {
-    fontFamily: MONO_FONT,
     color: '#71717A',
-    fontSize: 9.5,
+    fontSize: 12,
   },
   wordDocTitle: {
     fontWeight: '700',
@@ -5235,16 +5188,16 @@ const styles = StyleSheet.create({
   wordCalloutBox: {
     borderLeftWidth: 3,
     padding: 10,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     marginVertical: 6,
   },
   wordCalloutTitle: {
     fontWeight: '600',
-    fontSize: 12,
+    fontSize: 12.5,
   },
   wordTableContainer: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     overflow: 'hidden',
     marginTop: 6,
   },
@@ -5254,7 +5207,7 @@ const styles = StyleSheet.create({
   wordTableHeaderCell: {
     width: 132,
     padding: 9,
-    fontSize: 11,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   wordTableRow: {
@@ -5264,28 +5217,26 @@ const styles = StyleSheet.create({
   wordTableCell: {
     width: 132,
     padding: 9,
-    fontSize: 11,
+    fontSize: 12.5,
   },
   commentItem: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     padding: 10,
     marginBottom: 6,
   },
   kpiGridWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 8,
+    gap: SPACE.md,
   },
   kpiCard: {
     borderWidth: 1,
-    borderRadius: 9,
+    borderRadius: RADIUS.md,
     padding: 11,
   },
   kpiLabel: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
   },
   kpiValue: {
     fontSize: 15,
@@ -5293,54 +5244,53 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   kpiDelta: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     marginTop: 2,
   },
   cellCoordBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 5,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
   },
   cellCoordText: {
     fontFamily: MONO_FONT,
     fontWeight: '700',
-    fontSize: 11,
+    fontSize: 12.5,
   },
   fxLabel: {
     fontFamily: MONO_FONT,
     fontWeight: '700',
     fontStyle: 'italic',
     marginHorizontal: 8,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   liveFormulaInput: {
     flex: 1,
-    height: 32,
+    height: 40,
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 10,
-    fontSize: 11.5,
+    fontSize: 13,
     fontFamily: MONO_FONT,
   },
   sheetSearchBox: {
-    height: 32,
+    height: 40,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 10,
   },
   searchInput: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 12.5,
     padding: 0,
   },
   sheetTableOuter: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
   },
   excelHeaderRow: {
@@ -5355,7 +5305,7 @@ const styles = StyleSheet.create({
   },
   excelHeaderCellText: {
     fontFamily: MONO_FONT,
-    fontSize: 10.5,
+    fontSize: 12,
     fontWeight: '600',
   },
   excelDataRow: {
@@ -5375,20 +5325,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   signInput: {
-    height: 36,
+    height: 44,
     borderWidth: 1,
-    borderRadius: 7,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 11,
-    fontSize: 12.5,
+    fontSize: 13,
     marginTop: 8,
   },
   pptStage: {
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
   pptKicker: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
   },
   pptTitle: {
@@ -5397,7 +5346,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   pptSubtitle: {
-    fontSize: 12.5,
+    fontSize: 13,
     marginTop: 4,
   },
   pptBulletDot: {
@@ -5407,7 +5356,7 @@ const styles = StyleSheet.create({
     marginRight: 9,
   },
   pptBulletText: {
-    fontSize: 12.5,
+    fontSize: 13,
     flex: 1,
   },
   pptFooterRow: {
@@ -5417,13 +5366,13 @@ const styles = StyleSheet.create({
   pptMetricBadge: {
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   pptNavBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 6,
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -5431,16 +5380,16 @@ const styles = StyleSheet.create({
   slideThumb: {
     width: 140,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     padding: 10,
   },
   canvaStage: {
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     padding: 14,
     borderWidth: 1,
   },
   canvaArtboardInner: {
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     marginTop: 10,
     borderWidth: 1,
   },
@@ -5450,7 +5399,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   canvaSubheadline: {
-    fontSize: 12.5,
+    fontSize: 13,
     marginTop: 6,
     lineHeight: 19,
   },
@@ -5458,7 +5407,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     marginTop: 12,
   },
   swatchWrapRow: {
@@ -5470,7 +5419,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
@@ -5485,76 +5434,74 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     padding: 10,
     marginBottom: 6,
   },
   codeBlockSurface: {
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     padding: 12,
     borderWidth: 1,
   },
   codeBlockText: {
-    fontSize: 11,
+    fontSize: 12.5,
     fontFamily: MONO_FONT,
     lineHeight: 17,
   },
   codeEditorInput: {
     fontFamily: MONO_FONT,
-    fontSize: 11.5,
+    fontSize: 13,
     lineHeight: 18,
     borderWidth: 1,
-    borderRadius: 7,
+    borderRadius: RADIUS.md,
     padding: 10,
     minHeight: 220,
     textAlignVertical: 'top',
   },
   nativePdfContainer: {
     height: 500,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     overflow: 'hidden',
     borderWidth: 1,
   },
   iconToolBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 7,
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   findReplaceBar: {
-    marginTop: 10,
-    padding: 10,
-    borderRadius: 8,
+    marginTop: SPACE.md,
+    padding: SPACE.md,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    gap: 8,
+    gap: SPACE.sm,
   },
   findReplaceInputsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACE.sm,
   },
   watermarkStampPill: {
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
     borderColor: '#E11D48',
     backgroundColor: 'rgba(225, 29, 72, 0.1)',
   },
   watermarkStampPillText: {
-    fontFamily: MONO_FONT,
-    fontSize: 9.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#E11D48',
     letterSpacing: 0.6,
   },
   scannedImageFrame: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: RADIUS.md,
     overflow: 'hidden',
     marginBottom: 14,
     backgroundColor: '#09090B',
