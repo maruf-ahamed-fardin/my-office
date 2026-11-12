@@ -1,0 +1,11 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><g transform="translate(512 512) scale(1) translate(-512 -512)">
+<defs><linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBF7EE"/><stop offset="1" stop-color="#EDE5D3"/></linearGradient>
+<clipPath id="tri"><path d="M560 250 L774 464 H604 A44 44 0 0 1 560 420 Z"/></clipPath>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="10"/></filter></defs>
+<path d="M314 250 H560 L774 464 V710 A64 64 0 0 1 710 774 H314 A64 64 0 0 1 250 710 V314 A64 64 0 0 1 314 250 Z" fill="url(#paper)"/>
+<path d="M566 270 L760 464 H610 A44 44 0 0 1 566 420 Z" fill="#000" opacity="0.18" filter="url(#sh)" transform="translate(-8 10)"/>
+<g clip-path="url(#tri)"><polygon points="410.0,100.0 1010.0,700.0 959.4,700.0 359.4,100.0" fill="#5B86E5"/><polygon points="360.0,100.0 960.0,700.0 909.4,700.0 309.4,100.0" fill="#33A57A"/><polygon points="310.0,100.0 910.0,700.0 859.4,700.0 259.4,100.0" fill="#E8823F"/><polygon points="260.0,100.0 860.0,700.0 770.0,700.0 170.0,100.0" fill="#E0525F"/></g>
+<rect x="330" y="540" width="230" height="36" rx="18" fill="#C9A15A"/>
+<rect x="330" y="610" width="350" height="26" rx="13" fill="#D8CFBD"/>
+<rect x="330" y="664" width="280" height="26" rx="13" fill="#D8CFBD"/>
+</g></svg>
