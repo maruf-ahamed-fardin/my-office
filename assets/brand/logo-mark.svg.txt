@@ -1,0 +1,17 @@
+<defs>
+  <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="380" y1="270" x2="700" y2="760">
+    <stop offset="0" stop-color="#F6E2AE"/><stop offset="0.55" stop-color="#D9B26A"/><stop offset="1" stop-color="#A9793A"/>
+  </linearGradient>
+  <linearGradient id="flap" gradientUnits="userSpaceOnUse" x1="622" y1="270" x2="682" y2="330">
+    <stop offset="0" stop-color="#FFF4D8"/><stop offset="1" stop-color="#E3C47F"/>
+  </linearGradient>
+</defs>
+<g transform="translate(-18 0)">
+  <!-- stem -->
+  <rect x="380" y="270" width="112" height="484" rx="24" fill="url(#gold)"/>
+  <!-- top arm with folded corner -->
+  <path d="M404 270 H622 L682 330 V356 A24 24 0 0 1 658 380 H404 A24 24 0 0 1 380 356 V294 A24 24 0 0 1 404 270 Z" fill="url(#gold)"/>
+  <path d="M622 270 L622 318 A12 12 0 0 0 634 330 L682 330 Z" fill="url(#flap)"/>
+  <!-- middle arm -->
+  <rect x="380" y="466" width="226" height="100" rx="24" fill="url(#gold)"/>
+</g>
