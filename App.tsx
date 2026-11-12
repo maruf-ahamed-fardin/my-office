@@ -1622,19 +1622,34 @@ export default function App() {
               Engine &amp; I/O Descriptors
             </Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.78}
-            onPress={handleResetDemoWorkspace}
-            style={[
-              styles.btnSecondarySm,
-              { backgroundColor: theme.card, borderColor: theme.border },
-            ]}
-          >
-            <Feather name="refresh-cw" size={13} color={theme.text} />
-            <Text style={[styles.btnSecondarySmText, { color: theme.text }]}>
-              Reset Demo
-            </Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TouchableOpacity
+              activeOpacity={0.78}
+              onPress={() => setShowPreloader(true)}
+              style={[
+                styles.btnSecondarySm,
+                { backgroundColor: theme.card, borderColor: theme.border },
+              ]}
+            >
+              <Feather name="play" size={12} color={theme.text} />
+              <Text style={[styles.btnSecondarySmText, { color: theme.text }]}>
+                Replay Boot
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.78}
+              onPress={handleResetDemoWorkspace}
+              style={[
+                styles.btnSecondarySm,
+                { backgroundColor: theme.card, borderColor: theme.border },
+              ]}
+            >
+              <Feather name="refresh-cw" size={13} color={theme.text} />
+              <Text style={[styles.btnSecondarySmText, { color: theme.text }]}>
+                Reset Demo
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {[
