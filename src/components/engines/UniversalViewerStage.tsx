@@ -712,7 +712,10 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
         <View
           style={[styles.converterStrip, { borderTopColor: theme.border }]}
         >
-          <Text style={[styles.converterStripLabel, { color: theme.muted }]}>
+          <Text
+            numberOfLines={1}
+            style={[styles.converterStripLabel, { color: theme.muted, flexShrink: 0 }]}
+          >
             Convert to
           </Text>
           <ScrollView

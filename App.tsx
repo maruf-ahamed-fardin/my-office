@@ -3,6 +3,7 @@ import {
   Animated,
   BackHandler,
   Easing,
+  Platform,
   ScrollView,
   Text,
   useColorScheme,
@@ -43,6 +44,32 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { FilesScreen } from './src/screens/FilesScreen';
 import { ToolsScreen } from './src/screens/ToolsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+
+/** Fades + lifts its children in on mount. Owns its value, so remounts are safe. */
+const FadeIn: React.FC<{ children: React.ReactNode; style?: object }> = ({ children, style }) => {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, {
+      toValue: 1,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [v]);
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: v,
+          transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+};
 
 export default function App() {
   return (
@@ -110,22 +137,9 @@ function Root() {
   /* ---------------- Navigation ---------------- */
   const [activeTab, setActiveTab] = useState<NavTabId>('home');
   const [editorOpen, setEditorOpen] = useState(false);
-  const fade = useRef(new Animated.Value(1)).current;
-
-  const animateIn = () => {
-    fade.setValue(0);
-    Animated.timing(fade, {
-      toValue: 1,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  };
-
   const goTab = (tab: NavTabId) => {
     setEditorOpen(false);
     setActiveTab(tab);
-    animateIn();
   };
 
   const ws = useWorkspace({
@@ -134,7 +148,6 @@ function Root() {
       setEditorOpen(true);
       setCreateOpen(false);
       setMoreFile(null);
-      animateIn();
     },
   });
 
@@ -173,7 +186,6 @@ function Root() {
           theme={theme}
           onBack={() => {
             setEditorOpen(false);
-            animateIn();
           }}
           onConvertFormat={ws.convert}
           onUpdateFile={ws.updateFile}
@@ -278,19 +290,9 @@ function Root() {
             paddingHorizontal: gutter,
           }}
         >
-          <Animated.View
-            style={{
-              width: '100%',
-              maxWidth: editorOpen ? 1280 : contentMaxWidth,
-              alignSelf: 'center',
-              opacity: fade,
-              transform: [
-                { translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
-              ],
-            }}
-          >
+          <FadeIn style={{ width: '100%', maxWidth: editorOpen ? 1280 : contentMaxWidth, alignSelf: 'center' }}>
             {renderContent()}
-          </Animated.View>
+          </FadeIn>
         </ScrollView>
         ) : null}
 
