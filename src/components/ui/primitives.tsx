@@ -660,7 +660,17 @@ export function ResponsiveGrid<T>({
     const next = Math.floor(e.nativeEvent.layout.width);
     if (next !== w) setW(next);
   };
-  const cols = w > 0 ? Math.max(1, Math.min(maxColumns, Math.floor((w + gap) / (minItemWidth + gap)))) : 1;
+  const fit = w > 0 ? Math.max(1, Math.min(maxColumns, Math.floor((w + gap) / (minItemWidth + gap)))) : 1;
+  // For short lists, avoid a lonely last row (e.g. 4 items → 2×2 instead of 3+1)
+  let cols = Math.min(fit, Math.max(1, data.length));
+  if (data.length <= 8) {
+    for (let c = cols; c >= 2; c--) {
+      if (data.length % c === 0) {
+        cols = c;
+        break;
+      }
+    }
+  }
   const itemW = w > 0 ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
 
   return (

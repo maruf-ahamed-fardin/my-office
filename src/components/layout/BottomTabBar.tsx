@@ -1,164 +1,151 @@
 import React from 'react';
-import {
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { AppThemeColors, MONO_FONT } from '../../theme/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../../theme/ThemeContext';
+import { elevation, RADIUS } from '../../theme/theme';
+import { FeatherName, Touchable } from '../ui/primitives';
 
-export type NavTabId = 'home' | 'files' | 'viewer' | 'tools' | 'sources';
+export type NavTabId = 'home' | 'files' | 'tools' | 'settings';
+
+export const NAV_ITEMS: { id: NavTabId; label: string; icon: FeatherName }[] = [
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'files', label: 'Files', icon: 'folder' },
+  { id: 'tools', label: 'Tools', icon: 'layers' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
+];
+
+/** Visual height of the bar (excluding safe-area inset) — used to pad content */
+export const TAB_BAR_HEIGHT = 68;
 
 interface BottomTabBarProps {
   activeTab: NavTabId;
   onSelectTab: (tab: NavTabId) => void;
-  theme: AppThemeColors;
-  activeFileBadge?: string;
+  onCreate: () => void;
 }
 
-const TAB_ITEMS: {
-  id: NavTabId;
-  label: string;
-  icon: keyof typeof Feather.glyphMap;
-}[] = [
-  { id: 'home', label: 'Workspace', icon: 'grid' },
-  { id: 'files', label: 'Files', icon: 'folder' },
-  { id: 'viewer', label: 'Inspector', icon: 'file-text' },
-  { id: 'tools', label: 'Convert', icon: 'repeat' },
-  { id: 'sources', label: 'Specs', icon: 'terminal' },
-];
+const TabButton: React.FC<{
+  item: (typeof NAV_ITEMS)[number];
+  active: boolean;
+  onPress: () => void;
+}> = ({ item, active, onPress }) => {
+  const theme = useTheme();
+  return (
+    <Touchable
+      onPress={onPress}
+      scaleOnPress={false}
+      accessibilityRole="tab"
+      accessibilityLabel={item.label}
+      accessibilityState={{ selected: active }}
+      style={{ flex: 1, alignItems: 'center', justifyContent: 'center', height: TAB_BAR_HEIGHT - 12 }}
+    >
+      <View
+        style={{
+          width: 52,
+          height: 30,
+          borderRadius: RADIUS.pill,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: active ? theme.accentSoft : 'transparent',
+        }}
+      >
+        <Feather name={item.icon} size={20} color={active ? theme.accentText : theme.muted} />
+      </View>
+      <Text
+        numberOfLines={1}
+        style={{
+          marginTop: 3,
+          fontSize: 11.5,
+          fontWeight: active ? '700' : '600',
+          color: active ? theme.text : theme.muted,
+        }}
+      >
+        {item.label}
+      </Text>
+    </Touchable>
+  );
+};
 
-export const BottomTabBar: React.FC<BottomTabBarProps> = ({
-  activeTab,
-  onSelectTab,
-  theme,
-  activeFileBadge,
-}) => {
+export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectTab, onCreate }) => {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+
+  const left = NAV_ITEMS.slice(0, 2);
+  const right = NAV_ITEMS.slice(2);
+
   return (
     <View
-      style={[
-        styles.barOuter,
-        {
-          backgroundColor: theme.tabBar,
-          borderTopColor: theme.border,
-        },
-      ]}
+      pointerEvents="box-none"
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        paddingHorizontal: 12,
+        paddingBottom: Math.max(insets.bottom, 10),
+      }}
     >
-      <View style={styles.barInner}>
-        {TAB_ITEMS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          const isViewer = tab.id === 'viewer';
+      <View
+        style={[
+          {
+            height: TAB_BAR_HEIGHT,
+            borderRadius: RADIUS.xxl,
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingHorizontal: 6,
+            backgroundColor: theme.tabBar,
+            borderWidth: 1,
+            borderColor: theme.border,
+          },
+          elevation(theme, 3),
+        ]}
+      >
+        {left.map((item) => (
+          <TabButton
+            key={item.id}
+            item={item}
+            active={activeTab === item.id}
+            onPress={() => onSelectTab(item.id)}
+          />
+        ))}
 
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              activeOpacity={0.75}
-              onPress={() => onSelectTab(tab.id)}
-              style={styles.tabButton}
-            >
-              <View
-                style={[
-                  styles.iconPill,
-                  isActive && {
-                    backgroundColor: theme.cardAlt,
-                    borderColor: theme.border,
-                    borderWidth: 1,
-                  },
-                ]}
-              >
-                <Feather
-                  name={tab.icon}
-                  size={16}
-                  color={isActive ? theme.text : theme.muted}
-                />
-                {isViewer && activeFileBadge ? (
-                  <View
-                    style={[
-                      styles.extDotBadge,
-                      {
-                        backgroundColor: isActive ? theme.accent : theme.cardAlt,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.extDotText,
-                        { color: isActive ? '#FFFFFF' : theme.subtext },
-                      ]}
-                    >
-                      {activeFileBadge.slice(0, 4)}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.tabLabel,
-                  {
-                    color: isActive ? theme.text : theme.muted,
-                    fontWeight: isActive ? '600' : '500',
-                  },
-                ]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        <View style={{ width: 72, alignItems: 'center' }}>
+          <Touchable
+            onPress={onCreate}
+            accessibilityRole="button"
+            accessibilityLabel="Create or open"
+            style={[
+              {
+                width: 54,
+                height: 54,
+                borderRadius: 20,
+                overflow: 'hidden',
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+              { boxShadow: `0px 8px 20px ${theme.isDark ? 'rgba(110,92,246,0.45)' : 'rgba(91,71,240,0.35)'}` },
+            ]}
+          >
+            <LinearGradient
+              colors={theme.gradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            />
+            <Feather name="plus" size={26} color="#FFFFFF" />
+          </Touchable>
+        </View>
+
+        {right.map((item) => (
+          <TabButton
+            key={item.id}
+            item={item}
+            active={activeTab === item.id}
+            onPress={() => onSelectTab(item.id)}
+          />
+        ))}
       </View>
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  barOuter: {
-    borderTopWidth: 1,
-    paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 20 : 8,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-  },
-  barInner: {
-    flexDirection: 'row',
-    width: '100%',
-    maxWidth: 640,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  tabButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 2,
-  },
-  iconPill: {
-    height: 28,
-    minWidth: 44,
-    paddingHorizontal: 10,
-    borderRadius: 7,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  extDotBadge: {
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: 4,
-    borderWidth: 1,
-  },
-  extDotText: {
-    fontFamily: MONO_FONT,
-    fontSize: 8.5,
-    fontWeight: '700',
-  },
-  tabLabel: {
-    fontSize: 10.5,
-    marginTop: 3,
-    letterSpacing: -0.1,
-  },
-});
