@@ -131,7 +131,7 @@ const CAMSCANNER_FILTERS: {
     titleColor: '#FAFAFA',
     bodyColor: '#D4D4D8',
     mutedColor: '#71717A',
-    accentColor: '#3B82F6',
+    accentColor: '#D9B26A',
     highlightBg: 'rgba(59, 130, 246, 0.24)',
     badgeLabel: 'Dark',
   },

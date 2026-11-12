@@ -21,9 +21,9 @@ interface ArtboardViewProps {
 export const ArtboardView: React.FC<ArtboardViewProps> = ({ design, hiddenLayers, tools }) => {
   const { w, h } = parseDims(design.dimensions);
   const u = w / 1080; // design unit relative to a 1080px-wide board
-  const colors = design.brandColors.length ? design.brandColors : ['#18181B', '#6E5CF6', '#10B981'];
+  const colors = design.brandColors.length ? design.brandColors : ['#18181B', '#D9B26A', '#10B981'];
   const bg = colors[0];
-  const accent = colors[1] || '#6E5CF6';
+  const accent = colors[1] || '#D9B26A';
   const cta = colors[2] || accent;
 
   const layer = (type: string, i = 0) => design.layers.filter((l) => l.type === type)[i];

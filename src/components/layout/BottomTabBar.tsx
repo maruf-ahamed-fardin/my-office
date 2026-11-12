@@ -124,7 +124,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
                 alignItems: 'center',
                 justifyContent: 'center',
               },
-              { boxShadow: `0px 8px 20px ${theme.isDark ? 'rgba(110,92,246,0.45)' : 'rgba(91,71,240,0.35)'}` },
+              { boxShadow: `0px 8px 20px ${theme.glow}` },
             ]}
           >
             <LinearGradient
@@ -133,7 +133,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
               end={{ x: 1, y: 1 }}
               style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
             />
-            <Feather name="plus" size={26} color="#FFFFFF" />
+            <Feather name="plus" size={26} color={theme.onGradient} />
           </Touchable>
         </View>
 

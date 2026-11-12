@@ -101,7 +101,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   const palette = {
     primary: { bg: theme.primaryBg, fg: theme.primaryText, border: 'transparent' },
-    gradient: { bg: 'transparent', fg: '#FFFFFF', border: 'transparent' },
+    gradient: { bg: 'transparent', fg: theme.onGradient, border: 'transparent' },
     secondary: { bg: theme.card, fg: theme.text, border: theme.borderStrong },
     soft: { bg: theme.accentSoft, fg: theme.accentText, border: 'transparent' },
     ghost: { bg: 'transparent', fg: theme.text, border: 'transparent' },

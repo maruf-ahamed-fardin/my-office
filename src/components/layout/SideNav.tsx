@@ -86,7 +86,7 @@ export const SideNav: React.FC<SideNavProps> = ({
           justifyContent: 'center',
           gap: 8,
           marginBottom: SPACE.xl,
-          boxShadow: `0px 6px 16px ${theme.isDark ? 'rgba(110,92,246,0.35)' : 'rgba(91,71,240,0.25)'}`,
+          boxShadow: `0px 6px 16px ${theme.glow}`,
         }}
       >
         <LinearGradient
@@ -95,9 +95,9 @@ export const SideNav: React.FC<SideNavProps> = ({
           end={{ x: 1, y: 1 }}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
         />
-        <Feather name="plus" size={20} color="#FFFFFF" />
+        <Feather name="plus" size={20} color={theme.onGradient} />
         {!isRail ? (
-          <Text style={{ color: '#FFFFFF', fontSize: 14.5, fontWeight: '700' }}>New</Text>
+          <Text style={{ color: theme.onGradient, fontSize: 14.5, fontWeight: '700' }}>New</Text>
         ) : null}
       </Touchable>
 

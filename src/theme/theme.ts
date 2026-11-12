@@ -37,6 +37,10 @@ export interface AppThemeColors {
   overlay: string;
   /** Two-stop brand gradient (hero, logo glow, FAB) */
   gradient: [string, string];
+  /** Text / icon color that sits on top of the gradient */
+  onGradient: string;
+  /** Colored glow used under gradient buttons */
+  glow: string;
   /** Shadow color base for boxShadow */
   shadow: string;
 }
@@ -97,54 +101,61 @@ export const UI_METRICS = {
 
 export const DARK_SLATE_THEME: AppThemeColors = {
   isDark: true,
-  bg: '#0A0B10',
-  card: '#13151D',
-  cardAlt: '#1B1E28',
-  sunken: '#0E1016',
-  border: 'rgba(255, 255, 255, 0.07)',
-  borderStrong: 'rgba(255, 255, 255, 0.13)',
-  text: '#F4F5F9',
-  subtext: '#A5ABBA',
-  muted: '#6E7486',
-  tabBar: 'rgba(22, 24, 33, 0.97)',
-  accent: '#7C6CFF',
-  accentSoft: 'rgba(124, 108, 255, 0.16)',
-  accentText: '#B4ABFF',
-  primaryBg: '#6E5CF6',
-  primaryText: '#FFFFFF',
-  success: '#22C55E',
-  warning: '#F59E0B',
-  danger: '#F43F5E',
-  dangerSoft: 'rgba(244, 63, 94, 0.14)',
-  overlay: 'rgba(3, 4, 8, 0.66)',
-  gradient: ['#7C5CFF', '#3B82F6'],
-  shadow: 'rgba(0, 0, 0, 0.55)',
+  // Warm graphite — never pure black, never blue-tinted
+  bg: '#0C0C0B',
+  card: '#161614',
+  cardAlt: '#1F1E1B',
+  sunken: '#111110',
+  border: 'rgba(255, 246, 228, 0.07)',
+  borderStrong: 'rgba(255, 246, 228, 0.13)',
+  text: '#F5F2EB',
+  subtext: '#ACA697',
+  muted: '#7A7466',
+  tabBar: 'rgba(25, 24, 22, 0.97)',
+  // Champagne gold signature accent
+  accent: '#D9B26A',
+  accentSoft: 'rgba(217, 178, 106, 0.14)',
+  accentText: '#E7C688',
+  primaryBg: '#E2BD76',
+  primaryText: '#17130B',
+  success: '#45C383',
+  warning: '#E9A23B',
+  danger: '#F05A5A',
+  dangerSoft: 'rgba(240, 90, 90, 0.14)',
+  overlay: 'rgba(5, 5, 4, 0.72)',
+  gradient: ['#F1D697', '#B98A43'],
+  onGradient: '#1A1408',
+  glow: 'rgba(217, 178, 106, 0.32)',
+  shadow: 'rgba(0, 0, 0, 0.6)',
 };
 
 export const DAYLIGHT_PAPER_THEME: AppThemeColors = {
   isDark: false,
-  bg: '#F4F5F9',
+  // Warm ivory paper with ink text
+  bg: '#F6F4EF',
   card: '#FFFFFF',
-  cardAlt: '#F1F2F7',
-  sunken: '#EBEDF3',
-  border: 'rgba(16, 24, 40, 0.08)',
-  borderStrong: 'rgba(16, 24, 40, 0.15)',
-  text: '#0E1325',
-  subtext: '#4B5468',
-  muted: '#7B8397',
+  cardAlt: '#F1EEE7',
+  sunken: '#E9E5DC',
+  border: 'rgba(40, 32, 16, 0.09)',
+  borderStrong: 'rgba(40, 32, 16, 0.16)',
+  text: '#1A1814',
+  subtext: '#575144',
+  muted: '#888172',
   tabBar: 'rgba(255, 255, 255, 0.98)',
-  accent: '#5B47F0',
-  accentSoft: 'rgba(91, 71, 240, 0.10)',
-  accentText: '#4B37E0',
-  primaryBg: '#5B47F0',
-  primaryText: '#FFFFFF',
-  success: '#16A34A',
-  warning: '#D97706',
-  danger: '#E11D48',
-  dangerSoft: 'rgba(225, 29, 72, 0.08)',
-  overlay: 'rgba(14, 19, 37, 0.42)',
-  gradient: ['#6D4AFF', '#2F7BF5'],
-  shadow: 'rgba(16, 24, 40, 0.10)',
+  accent: '#A87D2C',
+  accentSoft: 'rgba(168, 125, 44, 0.12)',
+  accentText: '#87621C',
+  primaryBg: '#1A1814',
+  primaryText: '#F7F1E3',
+  success: '#1E8E57',
+  warning: '#B7791F',
+  danger: '#CF3B3B',
+  dangerSoft: 'rgba(207, 59, 59, 0.08)',
+  overlay: 'rgba(26, 24, 20, 0.45)',
+  gradient: ['#E6C784', '#A87D2C'],
+  onGradient: '#1A1408',
+  glow: 'rgba(168, 125, 44, 0.28)',
+  shadow: 'rgba(40, 32, 16, 0.10)',
 };
 
 /** Cross-platform elevation using the RN `boxShadow` style (new architecture + web). */

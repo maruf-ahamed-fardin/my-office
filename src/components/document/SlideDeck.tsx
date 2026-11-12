@@ -45,7 +45,7 @@ const Kicker: React.FC<{ text: string; light?: boolean }> = ({ text, light }) =>
 
 const TitleSlide: React.FC<{ s: PptxSlideData }> = ({ s }) => (
   <LinearGradient
-    colors={['#1B1446', '#3A2A9C', '#F26B1D']}
+    colors={['#121722', '#22314A', '#F26B1D']}
     locations={[0, 0.62, 1.4]}
     start={{ x: 0, y: 0 }}
     end={{ x: 1, y: 1 }}
@@ -92,7 +92,7 @@ const MetricsSlide: React.FC<{ s: PptxSlideData }> = ({ s }) => (
       {s.bullets.slice(0, 4).map((b, i) => {
         const [head, ...rest] = b.split(/[:—–-]\s/);
         return (
-          <View key={i} style={{ flex: 1, padding: 18, borderRadius: 14, backgroundColor: '#F5F6FA', borderTopWidth: 4, borderTopColor: [ORANGE, '#5B47F0', '#12A26A', '#2B6CF6'][i % 4] }}>
+          <View key={i} style={{ flex: 1, padding: 18, borderRadius: 14, backgroundColor: '#F5F6FA', borderTopWidth: 4, borderTopColor: [ORANGE, '#22314A', '#12A26A', '#2B6CF6'][i % 4] }}>
             <Text numberOfLines={4} style={{ fontSize: 16.5, lineHeight: 22, fontWeight: '800', color: NAVY }}>
               {head}
             </Text>
@@ -118,7 +118,7 @@ const ArchitectureSlide: React.FC<{ s: PptxSlideData }> = ({ s }) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 30 }}>
       {s.bullets.slice(0, 6).map((b, i) => (
         <View key={i} style={{ width: (W - 112 - 28) / 3, minHeight: 92, padding: 16, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DDE1EC' }}>
-          <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#5B47F0', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+          <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: '#22314A', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
             <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>{i + 1}</Text>
           </View>
           <Text numberOfLines={3} style={{ fontSize: 13.5, lineHeight: 18, color: NAVY, fontWeight: '600' }}>
