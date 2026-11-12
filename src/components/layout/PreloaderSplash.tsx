@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#07080C',
+    backgroundColor: '#0C0C0B',
     zIndex: 1000,
   },
   center: {
@@ -172,8 +172,8 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(124, 92, 255, 0.35)',
-    boxShadow: '0px 0px 140px 110px rgba(110, 80, 255, 0.28)',
+    backgroundColor: 'rgba(217, 178, 106, 0.30)',
+    boxShadow: '0px 0px 140px 110px rgba(217, 178, 106, 0.16)',
   },
   logoShell: {
     width: 96,
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
-    boxShadow: '0px 18px 48px rgba(110, 92, 246, 0.45)',
+    boxShadow: '0px 18px 48px rgba(217, 178, 106, 0.30)',
   },
   logo: {
     width: '100%',

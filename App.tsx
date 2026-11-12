@@ -317,7 +317,8 @@ function Root() {
             onToggleStar={ws.toggleStar}
             onPickFile={ws.pickFile}
             onScan={ws.scanImage}
-            onCreate={ws.createNew}
+            onNew={openCreate}
+            onOpenTools={() => goTab('tools')}
             onTemplate={ws.fromTemplate}
             onSeeAllFiles={() => goTab('files')}
             onSearch={() => goTab('files')}
