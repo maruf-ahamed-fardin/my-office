@@ -86,17 +86,22 @@ export async function resetPersistedWorkspace(
    -------------------------------------------------------------------------- */
 
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type FilesSort = 'recent' | 'name' | 'size' | 'type';
 
 export interface AppPreferences {
   themePreference: ThemePreference;
   filesLayout: 'list' | 'grid';
+  filesSort: FilesSort;
   showIntro: boolean;
+  haptics: boolean;
 }
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   themePreference: 'system',
   filesLayout: 'list',
+  filesSort: 'recent',
   showIntro: true,
+  haptics: true,
 };
 
 const PREFS_FILENAME = 'folio_preferences_v1.json';

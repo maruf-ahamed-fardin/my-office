@@ -24,6 +24,8 @@ export interface ToastState {
   id: number;
   message: string;
   tone?: 'success' | 'info' | 'error';
+  /** Optional inline action, e.g. Undo */
+  action?: { label: string; onPress: () => void };
 }
 
 export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }> = ({
@@ -65,7 +67,7 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
 
   return (
     <View
-      pointerEvents="none"
+      pointerEvents="box-none"
       style={[
         StyleSheet.absoluteFill,
         {
@@ -78,17 +80,21 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
       ]}
     >
       <Animated.View
+        // Only an actionable toast takes touches; plain toasts never block the UI
+        pointerEvents={visible.action ? 'auto' : 'none'}
+        accessibilityLiveRegion="polite"
         style={[
           {
             maxWidth: 440,
+            minHeight: 48,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 10,
             paddingLeft: 14,
-            paddingRight: 18,
-            paddingVertical: 12,
+            paddingRight: visible.action ? 6 : 18,
+            paddingVertical: visible.action ? 6 : 12,
             borderRadius: RADIUS.lg,
-            backgroundColor: theme.isDark ? '#22252F' : '#121624',
+            backgroundColor: theme.isDark ? '#2A2823' : '#1A1814',
             opacity: anim,
             transform: [
               { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
@@ -101,10 +107,31 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
         <Feather name={iconName} size={18} color={iconColor} />
         <Text
           numberOfLines={2}
-          style={{ color: '#F4F5F9', fontSize: 14, fontWeight: '600', flexShrink: 1 }}
+          style={{ color: '#F5F2EB', fontSize: 14, fontWeight: '600', flexShrink: 1 }}
         >
           {visible.message}
         </Text>
+        {visible.action ? (
+          <Touchable
+            onPress={visible.action.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={visible.action.label}
+            hitSlop={6}
+            style={{
+              height: 36,
+              paddingHorizontal: 14,
+              marginLeft: 4,
+              borderRadius: RADIUS.md,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: 'rgba(226, 189, 118, 0.14)',
+            }}
+          >
+            <Text style={{ color: '#E7C688', fontSize: 14, fontWeight: '800', letterSpacing: 0.2 }}>
+              {visible.action.label}
+            </Text>
+          </Touchable>
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -265,6 +292,7 @@ interface SheetActionProps {
   tintBg?: string;
   destructive?: boolean;
   leading?: React.ReactNode;
+  trailing?: React.ReactNode;
 }
 
 export const SheetAction: React.FC<SheetActionProps> = ({
@@ -276,6 +304,7 @@ export const SheetAction: React.FC<SheetActionProps> = ({
   tintBg,
   destructive,
   leading,
+  trailing,
 }) => {
   const theme = useTheme();
   const fg = destructive ? theme.danger : tint || theme.text;
@@ -319,6 +348,7 @@ export const SheetAction: React.FC<SheetActionProps> = ({
           </Text>
         ) : null}
       </View>
+      {trailing}
     </Touchable>
   );
 };

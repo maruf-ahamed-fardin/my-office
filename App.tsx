@@ -21,7 +21,8 @@ import {
   loadPreferences,
   savePreferences,
 } from './src/core/persistence';
-import { useWorkspace } from './src/state/useWorkspace';
+import { ToastAction, useWorkspace } from './src/state/useWorkspace';
+import { haptic, setHapticsEnabled } from './src/core/haptics';
 import { ThemeProvider } from './src/theme/ThemeContext';
 import { useLayout } from './src/theme/useLayout';
 import {
@@ -38,7 +39,7 @@ import { BottomTabBar, NavTabId, TAB_BAR_HEIGHT } from './src/components/layout/
 import { SideNav } from './src/components/layout/SideNav';
 import { UniversalViewerStage } from './src/components/engines/UniversalViewerStage';
 import { BottomSheet, SheetAction, Toast, ToastState } from './src/components/ui/overlays';
-import { Button, Overline } from './src/components/ui/primitives';
+import { Button, Overline, TextField } from './src/components/ui/primitives';
 import { DocScrollProvider, useDocScrollController } from './src/components/document/DocScroll';
 import { PageIndicatorPill } from './src/components/document/PageStage';
 import { fileMeta } from './src/components/files/FileItems';
@@ -111,11 +112,13 @@ function Root() {
   useEffect(() => {
     loadPreferences().then((p) => {
       setPrefs(p);
+      setHapticsEnabled(p.haptics);
       if (!p.showIntro) setShowSplash(false);
     });
   }, []);
 
   const updatePrefs = (patch: Partial<AppPreferences>) => {
+    if (patch.haptics !== undefined) setHapticsEnabled(patch.haptics);
     setPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePreferences(next);
@@ -130,16 +133,36 @@ function Root() {
   /* ---------------- Toast ---------------- */
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const notify = useCallback((message: string, tone: ToastState['tone'] = 'success') => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast({ id: Date.now(), message, tone });
-    toastTimer.current = setTimeout(() => setToast(null), 2600);
-  }, []);
+  const notify = useCallback(
+    (message: string, tone: ToastState['tone'] = 'success', action?: ToastAction) => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      const id = Date.now();
+      setToast({
+        id,
+        message,
+        tone,
+        action: action
+          ? {
+              label: action.label,
+              onPress: () => {
+                if (toastTimer.current) clearTimeout(toastTimer.current);
+                setToast(null);
+                action.onPress();
+              },
+            }
+          : undefined,
+      });
+      // Actionable toasts (e.g. Undo) stay long enough to react
+      toastTimer.current = setTimeout(() => setToast(null), action ? 5000 : 2600);
+    },
+    []
+  );
 
   /* ---------------- Navigation ---------------- */
   const [activeTab, setActiveTab] = useState<NavTabId>('home');
   const [editorOpen, setEditorOpen] = useState(false);
   const goTab = (tab: NavTabId) => {
+    if (tab !== activeTab || editorOpen) haptic('select');
     setEditorOpen(false);
     setActiveTab(tab);
   };
@@ -160,6 +183,45 @@ function Root() {
   const [createOpen, setCreateOpen] = useState(false);
   const [moreFile, setMoreFile] = useState<UniversalFileItem | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<UniversalFileItem | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameError, setRenameError] = useState('');
+
+  const openCreate = () => {
+    haptic('tap');
+    setCreateOpen(true);
+  };
+
+  const splitName = (name: string): [string, string] => {
+    const m = name.match(/^(.*?)(\.[^.\s]{1,8})$/);
+    return m && m[1] ? [m[1], m[2]] : [name, ''];
+  };
+
+  const startRename = (f: UniversalFileItem) => {
+    setMoreFile(null);
+    setRenameValue(splitName(f.name)[0]);
+    setRenameError('');
+    // let the actions sheet close first
+    setTimeout(() => setRenameTarget(f), 200);
+  };
+
+  const submitRename = () => {
+    if (!renameTarget) return;
+    if (!renameValue.trim()) {
+      setRenameError('Name can’t be empty');
+      haptic('warning');
+      return;
+    }
+    if (/[\\/:*?"<>|]/.test(renameValue)) {
+      setRenameError('Avoid these characters: \\ / : * ? " < > |');
+      haptic('warning');
+      return;
+    }
+    if (ws.renameFile(renameTarget.id, renameValue)) {
+      haptic('success');
+      setRenameTarget(null);
+    }
+  };
 
   // Android hardware back: close sheets → close editor → go home
   useEffect(() => {
@@ -167,13 +229,14 @@ function Root() {
       if (createOpen) return setCreateOpen(false), true;
       if (moreFile) return setMoreFile(null), true;
       if (confirmReset) return setConfirmReset(false), true;
+      if (renameTarget) return setRenameTarget(null), true;
       if (editorOpen) return setEditorOpen(false), true;
       if (activeTab !== 'home') return goTab('home'), true;
       return false;
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [createOpen, moreFile, confirmReset, editorOpen, activeTab]);
+  }, [createOpen, moreFile, confirmReset, renameTarget, editorOpen, activeTab]);
 
   const closeSheetsThen = (fn: () => void) => {
     setCreateOpen(false);
@@ -206,6 +269,8 @@ function Root() {
             files={ws.files}
             layoutMode={prefs.filesLayout}
             onChangeLayout={(m) => updatePrefs({ filesLayout: m })}
+            sort={prefs.filesSort}
+            onChangeSort={(v) => updatePrefs({ filesSort: v })}
             onOpenFile={ws.open}
             onMore={setMoreFile}
             onToggleStar={ws.toggleStar}
@@ -233,6 +298,11 @@ function Root() {
             onChangeTheme={(p) => updatePrefs({ themePreference: p })}
             showIntro={prefs.showIntro}
             onToggleIntro={(v) => updatePrefs({ showIntro: v })}
+            haptics={prefs.haptics}
+            onToggleHaptics={(v) => {
+              updatePrefs({ haptics: v });
+              if (v) haptic('select');
+            }}
             onReplayIntro={() => setShowSplash(true)}
             onResetWorkspace={() => setConfirmReset(true)}
           />
@@ -280,7 +350,7 @@ function Root() {
             activeTab={activeTab}
             editorOpen={editorOpen}
             onSelectTab={goTab}
-            onCreate={() => setCreateOpen(true)}
+            onCreate={openCreate}
             recentFiles={ws.files}
             onOpenFile={ws.open}
             activeFileId={ws.activeFile.id}
@@ -335,7 +405,7 @@ function Root() {
         ) : null}
 
         {fontsLoaded && showBottomBar ? (
-          <BottomTabBar activeTab={activeTab} onSelectTab={goTab} onCreate={() => setCreateOpen(true)} />
+          <BottomTabBar activeTab={activeTab} onSelectTab={goTab} onCreate={openCreate} />
         ) : null}
 
         <Toast toast={toast} bottomOffset={toastOffset} />
@@ -401,6 +471,16 @@ function Root() {
                 setMoreFile(null);
               }}
             />
+            <SheetAction icon="edit-2" label="Rename" onPress={() => startRename(moreFile)} />
+            <SheetAction
+              icon="copy"
+              label="Duplicate"
+              description="Make a copy next to the original"
+              onPress={() => {
+                ws.duplicateFile(moreFile.id);
+                setMoreFile(null);
+              }}
+            />
             <SheetAction
               icon="share"
               label="Export & share"
@@ -445,6 +525,43 @@ function Root() {
             />
           </>
         ) : null}
+      </BottomSheet>
+
+      {/* ---------- Rename ---------- */}
+      <BottomSheet
+        visible={!!renameTarget}
+        onClose={() => setRenameTarget(null)}
+        title="Rename file"
+        subtitle={renameTarget?.name}
+      >
+        <View style={{ paddingHorizontal: SPACE.sm, gap: SPACE.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm }}>
+            <TextField
+              value={renameValue}
+              onChangeText={(v) => {
+                setRenameValue(v);
+                if (renameError) setRenameError('');
+              }}
+              placeholder="File name"
+              icon="file-text"
+              style={{ flex: 1 }}
+            />
+            {renameTarget && splitName(renameTarget.name)[1] && !splitName(renameValue.trim())[1] ? (
+              <Text style={[TYPE.callout, { color: theme.muted }]}>{splitName(renameTarget.name)[1]}</Text>
+            ) : null}
+          </View>
+          {renameError ? (
+            <Text style={[TYPE.caption, { color: theme.danger }]}>{renameError}</Text>
+          ) : (
+            <Text style={[TYPE.caption, { color: theme.muted }]}>
+              The file type stays the same unless you type a new extension.
+            </Text>
+          )}
+          <View style={{ flexDirection: 'row', gap: SPACE.sm, marginTop: SPACE.xs }}>
+            <Button label="Cancel" variant="secondary" flex onPress={() => setRenameTarget(null)} />
+            <Button label="Save" icon="check" flex disabled={!renameValue.trim()} onPress={submitRename} />
+          </View>
+        </View>
       </BottomSheet>
 
       {/* ---------- Confirm reset ---------- */}

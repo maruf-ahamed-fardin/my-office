@@ -16,8 +16,20 @@ import {
   savePersistedWorkspace,
 } from '../core/persistence';
 import { DocumentTemplateSpec } from '../core/templates';
+import { haptic } from '../core/haptics';
 
-type Notify = (msg: string, tone?: 'success' | 'info' | 'error') => void;
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
+
+type Notify = (msg: string, tone?: 'success' | 'info' | 'error', action?: ToastAction) => void;
+
+/** Splits "Report.final.docx" into ["Report.final", ".docx"] */
+function splitExt(name: string): [string, string] {
+  const m = name.match(/^(.*?)(\.[^.\s]{1,8})$/);
+  return m && m[1] ? [m[1], m[2]] : [name, ''];
+}
 
 interface WorkspaceOptions {
   notify: Notify;
@@ -208,6 +220,7 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
   const addAndOpen = (item: UniversalFileItem, msg: string) => {
     setFiles((prev) => [item, ...prev]);
     open(item);
+    haptic('success');
     notify(msg);
   };
 
@@ -330,12 +343,69 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
       notify('Keep at least one file in your workspace', 'info');
       return;
     }
-    const target = files.find((f) => f.id === id);
+    const index = files.findIndex((f) => f.id === id);
+    if (index < 0) return;
+    const target = files[index];
     const remaining = files.filter((f) => f.id !== id);
     setFiles(remaining);
     if (activeFile.id === id) setActiveFile(remaining[0]);
-    notify(`Deleted ${target?.name || 'file'}`);
+    haptic('warning');
+    notify(`Deleted ${target.name}`, 'info', {
+      label: 'Undo',
+      onPress: () => {
+        setFiles((prev) => {
+          if (prev.some((f) => f.id === target.id)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(index, next.length), 0, target);
+          return next;
+        });
+        haptic('success');
+        notify(`Restored ${target.name}`);
+      },
+    });
   };
+
+  const renameFile = (id: string, rawName: string) => {
+    const typed = rawName.trim();
+    const current = files.find((f) => f.id === id);
+    if (!typed || !current) return false;
+    const [, oldExt] = splitExt(current.name);
+    const [, typedExt] = splitExt(typed);
+    const name = typedExt ? typed : `${typed}${oldExt}`;
+    if (name === current.name) return true;
+    const apply = (f: UniversalFileItem) =>
+      f.id === id ? { ...f, name, updatedAt: 'Renamed just now' } : f;
+    setFiles((prev) => prev.map(apply));
+    setActiveFile((prev) => apply(prev));
+    notify(`Renamed to ${name}`);
+    return true;
+  };
+
+  const duplicateFile = (id: string) => {
+    const index = files.findIndex((f) => f.id === id);
+    if (index < 0) return;
+    const src = files[index];
+    const [base, ext] = splitExt(src.name);
+    let name = `${base} copy${ext}`;
+    let n = 2;
+    while (files.some((f) => f.name === name)) name = `${base} copy ${n++}${ext}`;
+    const copy: UniversalFileItem = {
+      ...src,
+      id: `${src.id.split('~')[0]}~copy-${Date.now()}`,
+      name,
+      starred: false,
+      updatedAt: 'Duplicated just now',
+    };
+    setFiles((prev) => {
+      const i = prev.findIndex((f) => f.id === id);
+      const next = [...prev];
+      next.splice(i < 0 ? 0 : i + 1, 0, copy);
+      return next;
+    });
+    haptic('success');
+    notify(`Created ${name}`);
+  };
+
 
   const resetWorkspace = async () => {
     await resetPersistedWorkspace(SAMPLE_WORKSPACE_FILES);
@@ -405,6 +475,8 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     splitPage,
     toggleStar,
     deleteFile,
+    renameFile,
+    duplicateFile,
     resetWorkspace,
     convert,
     convertAndExport,

@@ -6,6 +6,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { elevation, NATIVE_FORMAT_PALETTE, RADIUS, SPACE, TYPE } from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
 import { Touchable } from '../ui/primitives';
+import { haptic } from '../../core/haptics';
 
 export function fileMeta(f: UniversalFileItem) {
   const label = NATIVE_FORMAT_PALETTE[f.category]?.label || 'File';
@@ -17,19 +18,34 @@ interface FileItemProps {
   onPress: () => void;
   onMore: () => void;
   onToggleStar?: () => void;
+  /** Long-press handler; defaults to opening the actions (onMore) */
+  onLongPress?: () => void;
   /** Draw a divider under the row (when grouped inside a card) */
   divider?: boolean;
 }
 
+function useLongPress(fn: () => void) {
+  return {
+    delayLongPress: 350,
+    onLongPress: () => {
+      haptic('select');
+      fn();
+    },
+  };
+}
+
 /** Compact list row — use inside a grouped Card */
-export const FileRow: React.FC<FileItemProps> = ({ file, onPress, onMore, onToggleStar, divider }) => {
+export const FileRow: React.FC<FileItemProps> = ({ file, onPress, onMore, onToggleStar, onLongPress, divider }) => {
   const theme = useTheme();
+  const longPress = useLongPress(onLongPress || onMore);
   return (
     <Touchable
       onPress={onPress}
       scaleOnPress={false}
       accessibilityRole="button"
       accessibilityLabel={`Open ${file.name}`}
+      accessibilityHint="Long-press for more actions"
+      {...longPress}
       pressedStyle={{ backgroundColor: theme.cardAlt, opacity: 1 }}
       hoverStyle={{ backgroundColor: theme.cardAlt }}
       style={{
@@ -79,14 +95,17 @@ export const FileRow: React.FC<FileItemProps> = ({ file, onPress, onMore, onTogg
 };
 
 /** Grid card with a tinted preview area */
-export const FileCard: React.FC<FileItemProps> = ({ file, onPress, onMore }) => {
+export const FileCard: React.FC<FileItemProps> = ({ file, onPress, onMore, onLongPress }) => {
   const theme = useTheme();
+  const longPress = useLongPress(onLongPress || onMore);
   const palette = NATIVE_FORMAT_PALETTE[file.category] || NATIVE_FORMAT_PALETTE.binary;
   return (
     <Touchable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Open ${file.name}`}
+      accessibilityHint="Long-press for more actions"
+      {...longPress}
       hoverStyle={{ borderColor: theme.borderStrong }}
       style={[
         {

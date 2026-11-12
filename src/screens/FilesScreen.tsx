@@ -1,9 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { FilesSort } from '../core/persistence';
+import { haptic } from '../core/haptics';
+import { BottomSheet, SheetAction } from '../components/ui/overlays';
 import { FileCategory, UniversalFileItem } from '../core/file-types';
 import { useTheme } from '../theme/ThemeContext';
 import { useLayout } from '../theme/useLayout';
-import { NATIVE_FORMAT_PALETTE, SPACE } from '../theme/theme';
+import { NATIVE_FORMAT_PALETTE, RADIUS, SPACE, TYPE } from '../theme/theme';
 import { FileCard, FileRow } from '../components/files/FileItems';
 import {
   Button,
@@ -14,6 +18,7 @@ import {
   ResponsiveGrid,
   SearchBar,
   Segmented,
+  Touchable,
 } from '../components/ui/primitives';
 
 type Filter = FileCategory | 'all' | 'starred';
@@ -30,10 +35,35 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'code', label: 'Code' },
 ];
 
+const SORTS: { id: FilesSort; label: string; desc: string; icon: 'clock' | 'type' | 'hard-drive' | 'layers' }[] = [
+  { id: 'recent', label: 'Recent', desc: 'Most recently added or opened first', icon: 'clock' },
+  { id: 'name', label: 'Name', desc: 'Alphabetical, A to Z', icon: 'type' },
+  { id: 'size', label: 'Size', desc: 'Largest files first', icon: 'hard-drive' },
+  { id: 'type', label: 'Type', desc: 'Grouped by file format', icon: 'layers' },
+];
+
+function sortFiles(list: UniversalFileItem[], sort: FilesSort) {
+  if (sort === 'recent') return list;
+  const copy = [...list];
+  const byName = (a: UniversalFileItem, b: UniversalFileItem) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+  if (sort === 'name') copy.sort(byName);
+  else if (sort === 'size') copy.sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0));
+  else
+    copy.sort(
+      (a, b) =>
+        (NATIVE_FORMAT_PALETTE[a.category]?.label || '').localeCompare(NATIVE_FORMAT_PALETTE[b.category]?.label || '') ||
+        byName(a, b)
+    );
+  return copy;
+}
+
 interface FilesScreenProps {
   files: UniversalFileItem[];
   layoutMode: 'list' | 'grid';
   onChangeLayout: (m: 'list' | 'grid') => void;
+  sort: FilesSort;
+  onChangeSort: (s: FilesSort) => void;
   onOpenFile: (f: UniversalFileItem) => void;
   onMore: (f: UniversalFileItem) => void;
   onToggleStar: (id: string) => void;
@@ -44,6 +74,8 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
   files,
   layoutMode,
   onChangeLayout,
+  sort,
+  onChangeSort,
   onOpenFile,
   onMore,
   onToggleStar,
@@ -53,6 +85,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
   const { isPhone, gutter } = useLayout();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const [sortOpen, setSortOpen] = useState(false);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: files.length, starred: 0 };
@@ -65,7 +98,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
 
   const visibleFilters = FILTERS.filter((f) => f.id === 'all' || f.id === 'starred' || counts[f.id]);
 
-  const filtered = files.filter((f) => {
+  const filteredUnsorted = files.filter((f) => {
     const matchCat =
       filter === 'all' ? true : filter === 'starred' ? f.starred : f.category === filter;
     const q = query.trim().toLowerCase();
@@ -76,6 +109,8 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
       f.subtitle.toLowerCase().includes(q);
     return matchCat && matchQuery;
   });
+  const filtered = sortFiles(filteredUnsorted, sort);
+  const sortLabel = SORTS.find((x) => x.id === sort)?.label || 'Recent';
 
   return (
     <View style={{ gap: SPACE.xl }}>
@@ -137,6 +172,35 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
         ))}
       </ScrollView>
 
+      {/* Result count + sort */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -SPACE.xs }}>
+        <Text style={[TYPE.caption, { color: theme.muted }]}>
+          {filtered.length} {filtered.length === 1 ? 'file' : 'files'}
+        </Text>
+        <Touchable
+          onPress={() => {
+            haptic('tap');
+            setSortOpen(true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Sort by ${sortLabel}`}
+          hitSlop={8}
+          style={{
+            height: 34,
+            paddingHorizontal: 12,
+            borderRadius: RADIUS.pill,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            backgroundColor: theme.cardAlt,
+          }}
+        >
+          <Feather name="sliders" size={14} color={theme.subtext} />
+          <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{sortLabel}</Text>
+          <Feather name="chevron-down" size={14} color={theme.muted} />
+        </Touchable>
+      </View>
+
       {filtered.length === 0 ? (
         <Card>
           <EmptyState
@@ -180,6 +244,27 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
           ))}
         </Card>
       )}
+      <BottomSheet visible={sortOpen} onClose={() => setSortOpen(false)} title="Sort files">
+        {SORTS.map((o) => {
+          const active = o.id === sort;
+          return (
+            <SheetAction
+              key={o.id}
+              icon={o.icon}
+              label={o.label}
+              description={o.desc}
+              tint={active ? theme.accentText : undefined}
+              tintBg={active ? theme.accentSoft : undefined}
+              trailing={active ? <Feather name="check" size={20} color={theme.accentText} /> : undefined}
+              onPress={() => {
+                haptic('select');
+                onChangeSort(o.id);
+                setSortOpen(false);
+              }}
+            />
+          );
+        })}
+      </BottomSheet>
     </View>
   );
 };

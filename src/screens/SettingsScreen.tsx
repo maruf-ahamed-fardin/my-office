@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Switch, Text, View } from 'react-native';
+import { Image, Platform, Switch, Text, View } from 'react-native';
 import { UniversalFileItem } from '../core/file-types';
 import { ThemePreference } from '../core/persistence';
 import { useTheme } from '../theme/ThemeContext';
@@ -13,6 +13,8 @@ interface SettingsScreenProps {
   onChangeTheme: (p: ThemePreference) => void;
   showIntro: boolean;
   onToggleIntro: (v: boolean) => void;
+  haptics: boolean;
+  onToggleHaptics: (v: boolean) => void;
   onReplayIntro: () => void;
   onResetWorkspace: () => void;
 }
@@ -41,6 +43,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onChangeTheme,
   showIntro,
   onToggleIntro,
+  haptics,
+  onToggleHaptics,
   onReplayIntro,
   onResetWorkspace,
 }) => {
@@ -90,8 +94,24 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   thumbColor="#FFFFFF"
                 />
               }
-              last
+              last={Platform.OS === 'web'}
             />
+            {Platform.OS !== 'web' ? (
+              <ListRow
+                icon="smartphone"
+                title="Haptic feedback"
+                subtitle="Gentle vibrations for taps, selections and confirmations"
+                right={
+                  <Switch
+                    value={haptics}
+                    onValueChange={onToggleHaptics}
+                    trackColor={{ true: theme.accent, false: theme.borderStrong }}
+                    thumbColor="#FFFFFF"
+                  />
+                }
+                last
+              />
+            ) : null}
           </Group>
 
           <Group title="Workspace">
