@@ -34,7 +34,9 @@ import { PdfPages } from '../document/PdfPages';
 import { SlideDeck } from '../document/SlideDeck';
 import { ArtboardView } from '../document/ArtboardView';
 import { StageToggle } from '../document/PageStage';
-import { Button, Chip, IconButton, TextField } from '../ui/primitives';
+import { OriginalDocumentView } from '../document/OriginalDocumentView';
+import { originalKindOf } from '../../core/original-file';
+import { Button, Chip, IconButton, Segmented, TextField } from '../ui/primitives';
 
 const TARGET_SHORT_LABEL: Record<ConvertibleTargetFormat, string> = {
   pdf: 'PDF',
@@ -164,7 +166,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   onSplitPdfPage,
   onShowToast,
 }) => {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isCompact = windowWidth < 380;
   const isMobile = windowWidth < 680;
   const { isPhone } = useLayout();
@@ -228,6 +230,13 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   const [hiddenLayers, setHiddenLayers] = useState<Record<string, boolean>>({});
 
   // Archive / Code state
+  // Imported PDF/DOCX/PPTX files open in their original, unmodified rendering
+  const originalKind = originalKindOf(file);
+  const [showOriginal, setShowOriginal] = useState(true);
+  useEffect(() => {
+    setShowOriginal(true);
+  }, [file.id]);
+
   const [selectedArchivePath, setSelectedArchivePath] = useState<string | null>(
     null
   );
@@ -739,6 +748,27 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           </ScrollView>
         </View>
       </View>
+      {/* Original vs editable view for files imported from the device */}
+      {originalKind && !isEditing ? (
+        <Segmented
+          value={showOriginal ? 'original' : 'editable'}
+          onChange={(v) => setShowOriginal(v === 'original')}
+          options={[
+            { value: 'original', label: 'Original', icon: 'file' },
+            { value: 'editable', label: 'Editable', icon: 'edit-3' },
+          ]}
+        />
+      ) : null}
+
+      {originalKind && showOriginal && !isEditing ? (
+        <OriginalDocumentView
+          uri={file.rawUri!}
+          kind={originalKind}
+          height={Math.max(440, windowHeight - (isMobile ? 120 : 170))}
+          onFallback={() => setShowOriginal(false)}
+        />
+      ) : (
+      <>
       {/* =====================================================================
           ENGINE 1: ADOBE PDF — CAMSCANNER PRO HD READER, OCR & LIVE PDF EDITOR
       ===================================================================== */}
@@ -4769,6 +4799,8 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
             )}
           </View>
         )}
+      </>
+      )}
     </View>
   );
 };

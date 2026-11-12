@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { persistImportedFile } from './original-file';
 import pako from 'pako';
 import { utf8Decode, latin1Decode } from './bytes';
 import {
@@ -70,6 +71,9 @@ export async function parsePickedMobileAsset(
     rawBuffer: arrayBuffer,
     rawUri: asset.uri,
   };
+
+  // Keep a permanent copy so the original can be rendered later
+  item.rawUri = await persistImportedFile(asset.uri, asset.name, id);
 
   try {
     if (category === 'word' && extension === 'DOCX') {
