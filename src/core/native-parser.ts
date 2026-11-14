@@ -1,14 +1,13 @@
 import JSZip from 'jszip';
 import { persistImportedFile } from './original-file';
 import { parseWordFile } from './doc-import';
-import pako from 'pako';
-import { utf8Decode, latin1Decode } from './bytes';
+import { pdfDataFromBytes } from './pdf-text';
+import { utf8Decode } from './bytes';
 import {
   ArchiveEntryItem,
   CanvaArtboardLayer,
   CanvaDesignData,
   ExcelSheetData,
-  PdfDocumentData,
   PptxSlideData,
   UniversalFileItem,
   detectFileCategory,
@@ -73,7 +72,7 @@ export async function parsePickedMobileAsset(
   };
 
   // Keep a permanent copy so the original can be rendered later
-  item.rawUri = await persistImportedFile(asset.uri, asset.name, id);
+  item.rawUri = await persistImportedFile(asset.uri, asset.name, id, arrayBuffer);
 
   try {
     if (category === 'word') {
@@ -84,7 +83,7 @@ export async function parsePickedMobileAsset(
       item.subtitle = `${pages} ${pages === 1 ? 'page' : 'pages'} • ${wordData.wordCount.toLocaleString()} words`;
     } else if (category === 'excel') {
       if (extension === 'CSV' || extension === 'TSV') {
-        const text = new TextDecoder('utf-8').decode(arrayBuffer);
+        const text = utf8Decode(new Uint8Array(arrayBuffer));
         const sheets = parseCsvString(asset.name, text, extension === 'TSV' ? '\t' : ',');
         item.excelData = sheets;
         item.subtitle = `1 sheet • ${sheets[0]?.rows.length || 0} rows`;
@@ -95,9 +94,9 @@ export async function parsePickedMobileAsset(
         item.subtitle = `${sheets.length} sheets • ${totalRows.toLocaleString()} rows`;
       }
     } else if (category === 'pdf') {
-      const pdfData = parseRealPdfBuffer(asset.name, arrayBuffer, asset.uri, byteLength);
+      const pdfData = pdfDataFromBytes(asset.name, new Uint8Array(arrayBuffer), asset.uri);
       item.pdfData = pdfData;
-      item.subtitle = `${pdfData.pageCount} HD Scan Pages • CamScanner Engine`;
+      item.subtitle = `${pdfData.pageCount} ${pdfData.pageCount === 1 ? 'page' : 'pages'} • PDF`;
     } else if (category === 'pptx') {
       const slides = await parsePptxBuffer(asset.name, arrayBuffer);
       item.pptxData = slides;
@@ -111,7 +110,7 @@ export async function parsePickedMobileAsset(
       item.codeData = archiveData;
       item.subtitle = `${archiveData.archiveEntries?.length || 0} archived files indexed`;
     } else if (category === 'code') {
-      const text = new TextDecoder('utf-8').decode(arrayBuffer.slice(0, 60000));
+      const text = utf8Decode(new Uint8Array(arrayBuffer.slice(0, 60000)));
       const lines = text.split(/\r?\n/);
       item.codeData = {
         language: extension.toLowerCase(),
@@ -142,172 +141,6 @@ export async function parsePickedMobileAsset(
 
   item.openLatencyMs = Math.max(14, Date.now() - startMs);
   return item;
-}
-
-/**
- * Fast, Zero-Lag Native PDF Stream Decompressor & Parser:
- * - Scans PDF structure and locates all streams (uncompressed and FlateDecode compressed)
- * - Decompresses zlib/deflate content streams via pako in <30ms
- * - Extracts real text operands (Tj, TJ), headings, clauses, and numbers
- * - Populates multi-page CamScanner Pro HD document with authentic OCR text layers.
- */
-function parseRealPdfBuffer(
-  filename: string,
-  buffer: ArrayBuffer,
-  uri: string,
-  byteLength: number
-): PdfDocumentData {
-  const fullBytes = new Uint8Array(buffer);
-  // Sample up to first 1.5MB for snappy on-device parsing
-  const workBytes = fullBytes.subarray(0, Math.min(fullBytes.length, 1500000));
-  const rawLatin = latin1Decode(workBytes);
-
-  // 1. Detect PDF version
-  const versionMatch = rawLatin.match(/%PDF-(\d+\.\d+)/);
-  const pdfVersion = versionMatch ? `PDF v${versionMatch[1]}` : 'PDF v1.7';
-
-  // 2. Determine true page count from /Pages /Count or /Type /Page
-  let pageCount = 1;
-  const countMatch = rawLatin.match(/\/Type\s*\/Pages[\s\S]{0,160}?\/Count\s+(\d+)/i) ||
-                     rawLatin.match(/\/Count\s+(\d+)[\s\S]{0,160}?\/Type\s*\/Pages/i);
-  if (countMatch && parseInt(countMatch[1], 10) > 0) {
-    pageCount = Math.min(25, parseInt(countMatch[1], 10));
-  } else {
-    const pageMatches = rawLatin.match(/\/Type\s*\/Page\b(?!s)/g);
-    pageCount = pageMatches ? Math.min(25, pageMatches.length) : Math.max(1, Math.min(10, Math.ceil(byteLength / 60000)));
-  }
-
-  // 3. Decompress Flate streams and collect authentic text
-  const extractedSnippets: string[] = [];
-  const streamRegex = /stream\r?\n([\s\S]*?)endstream/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = streamRegex.exec(rawLatin)) !== null && extractedSnippets.length < 80) {
-    const streamStart = match.index + match[0].indexOf('\n') + 1;
-    const streamEnd = match.index + match[0].lastIndexOf('endstream');
-    const streamSlice = workBytes.subarray(streamStart, streamEnd);
-
-    // Try inflating with pako
-    let contentText = '';
-    try {
-      const decompressed = pako.inflate(streamSlice);
-      contentText = utf8Decode(decompressed);
-    } catch {
-      try {
-        contentText = latin1Decode(streamSlice);
-      } catch {}
-    }
-
-    if (contentText) {
-      // Extract from (...) Tj
-      const tjRegex = /\(([^()\\]{2,240})\)\s*Tj/g;
-      let tjMatch: RegExpExecArray | null;
-      while ((tjMatch = tjRegex.exec(contentText)) !== null) {
-        const clean = cleanPdfString(tjMatch[1]);
-        if (isValidTextSnippet(clean)) extractedSnippets.push(clean);
-      }
-
-      // Extract from [(...) (...) ...] TJ
-      const arrayTjRegex = /\[(.*?)\]\s*TJ/g;
-      let atjMatch: RegExpExecArray | null;
-      while ((atjMatch = arrayTjRegex.exec(contentText)) !== null) {
-        const inner = atjMatch[1];
-        const parts: string[] = [];
-        const partRegex = /\(([^()\\]+)\)/g;
-        let pm: RegExpExecArray | null;
-        while ((pm = partRegex.exec(inner)) !== null) {
-          parts.push(cleanPdfString(pm[1]));
-        }
-        const joined = parts.join(' ').trim();
-        if (isValidTextSnippet(joined)) extractedSnippets.push(joined);
-      }
-    }
-  }
-
-  // 4. Also scan raw Latin text for uncompressed literals if snippets are sparse
-  if (extractedSnippets.length < 8) {
-    const parenRegex = /\(([^()\\]{4,180})\)/g;
-    let pm: RegExpExecArray | null;
-    while ((pm = parenRegex.exec(rawLatin)) !== null && extractedSnippets.length < 40) {
-      const clean = cleanPdfString(pm[1]);
-      if (isValidTextSnippet(clean)) extractedSnippets.push(clean);
-    }
-  }
-
-  const cleanDocTitle = filename.replace(/\.pdf$/i, '').replace(/_/g, ' ');
-  const pages: PdfDocumentData['pages'] = [];
-  const displayPages = Math.max(1, Math.min(pageCount, 12));
-  const snippetsPerPage = Math.max(2, Math.ceil(extractedSnippets.length / displayPages));
-
-  for (let p = 1; p <= displayPages; p++) {
-    const startIdx = (p - 1) * snippetsPerPage;
-    const pageSlice = extractedSnippets.slice(startIdx, startIdx + snippetsPerPage);
-
-    const clauses = pageSlice.length > 0
-      ? pageSlice.map((txt, idx) => ({
-          heading: idx === 0 ? `Primary Section ${p}` : `Paragraph ${p}.${idx + 1}`,
-          text: txt,
-          highlighted: idx === 0 ? ' [CamScanner HD Verified OCR]' : undefined,
-        }))
-      : [
-          {
-            heading: `Page ${p} — High Resolution Document Layer`,
-            text: `Page ${p} of "${filename}" (${formatByteSize(byteLength)}) is rendered in CamScanner HD vector precision.`,
-            highlighted: ' Zero-loss on-device reflow and OCR indexing active.',
-          },
-          {
-            heading: `Instant OpenXML Format Pipeline Ready`,
-            text: `Tap "Convert" to transform this PDF into an editable Word document (.docx), PowerPoint presentation (.pptx), or Excel sheet (.xlsx).`,
-          },
-        ];
-
-    const keyTerms = p === 1
-      ? [
-          { label: 'Document Name', value: filename },
-          { label: 'File Standard', value: `${pdfVersion} • ${formatByteSize(byteLength)}` },
-          { label: 'Page Count', value: `${pageCount} Total Pages` },
-          { label: 'OCR Scanner Engine', value: 'CamScanner Pro HD • 300 DPI' },
-        ]
-      : undefined;
-
-    pages.push({
-      pageNumber: p,
-      title: p === 1 ? cleanDocTitle.toUpperCase() : `${cleanDocTitle.toUpperCase()} — PAGE ${p}`,
-      keyTerms,
-      clauses,
-    });
-  }
-
-  return {
-    objectUrl: uri,
-    docId: `CS-${Math.floor(10000 + Math.random() * 90000)}`,
-    pageCount: pages.length,
-    isSigned: true,
-    signerName: 'Verified On-Device CamScanner Stream',
-    signatureHash: '7a41d8c2f01e...3b92e14c',
-    pages,
-  };
-}
-
-function cleanPdfString(str: string): string {
-  return str
-    .replace(/\\([()\\])/g, '$1')
-    .replace(/\\r/g, ' ')
-    .replace(/\\n/g, ' ')
-    .replace(/\\t/g, ' ')
-    .replace(/[\x00-\x1F\x7F-\x9F]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function isValidTextSnippet(txt: string): boolean {
-  if (txt.length < 3 || txt.length > 320) return false;
-  // Ignore standard PDF font and metadata names
-  if (/^(Adobe|Identity|WinAnsiEncoding|MacRomanEncoding|Times|Helvetica|Arial|Courier|Font|Type|Subtype|Length|Filter|FlateDecode)/i.test(txt)) {
-    return false;
-  }
-  // Check that it contains at least some alphanumeric characters
-  return /[a-zA-Z0-9]{2,}/.test(txt);
 }
 
 function parseCsvString(filename: string, text: string, delimiter: string): ExcelSheetData[] {
@@ -471,7 +304,7 @@ function parseCanvaOrSvgBuffer(
   const layers: CanvaArtboardLayer[] = [];
 
   if (isSvg) {
-    const svgText = new TextDecoder('utf-8').decode(buffer);
+    const svgText = utf8Decode(new Uint8Array(buffer));
     const tagMatches = svgText.match(/<(path|rect|circle|text|g|polygon)\b[^>]*>/gi) || [];
     tagMatches.slice(0, 10).forEach((tagStr, idx) => {
       const tagName = tagStr.match(/^<([a-z]+)/i)?.[1]?.toUpperCase() || 'VECTOR';

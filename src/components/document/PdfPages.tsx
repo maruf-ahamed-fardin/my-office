@@ -75,9 +75,11 @@ export const PdfPages: React.FC<PdfPagesProps> = ({ pdf, paper, highlights, onAc
               </Text>
             </View>
 
-            <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: '800', color: paper.titleColor, marginBottom: 12 }}>
-              {page.title}
-            </Text>
+            {page.title ? (
+              <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: '800', color: paper.titleColor, marginBottom: 12 }}>
+                {page.title}
+              </Text>
+            ) : null}
 
             {page.scanImageUri ? (
               <Image
@@ -114,9 +116,11 @@ export const PdfPages: React.FC<PdfPagesProps> = ({ pdf, paper, highlights, onAc
 
             {page.clauses.map((c, ci) => (
               <View key={ci} style={{ marginBottom: 10 }}>
-                <Text style={{ fontSize: 10.5, fontWeight: '700', color: paper.titleColor, marginBottom: 3 }}>
-                  {c.heading}
-                </Text>
+                {c.heading ? (
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: paper.titleColor, marginBottom: 3 }}>
+                    {c.heading}
+                  </Text>
+                ) : null}
                 <Text style={{ fontSize: 9.5, lineHeight: 14.5, color: paper.bodyColor }}>
                   {c.text}
                   {c.highlighted ? (

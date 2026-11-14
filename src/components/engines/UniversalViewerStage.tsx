@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { WebView } from 'react-native-webview';
 import { UniversalFileItem, whenLabel } from '../../core/file-types';
 import {
   CONVERTIBLE_TARGETS,
@@ -36,6 +35,7 @@ import { ArtboardView } from '../document/ArtboardView';
 import { StageToggle } from '../document/PageStage';
 import { OriginalDocumentView } from '../document/OriginalDocumentView';
 import { originalKindOf } from '../../core/original-file';
+import { pdfDataFromRenderer } from '../../core/pdf-text';
 import { Button, Chip, IconButton, Segmented, TextField } from '../ui/primitives';
 
 const TARGET_SHORT_LABEL: Record<ConvertibleTargetFormat, string> = {
@@ -54,6 +54,8 @@ interface UniversalViewerStageProps {
     targetFormat: ConvertibleTargetFormat
   ) => void;
   onUpdateFile: (updatedFile: UniversalFileItem) => void;
+  /** Swap in better parsed data (e.g. exact PDF text) without counting as an edit */
+  onEnrichFile?: (id: string, patch: Partial<UniversalFileItem>) => void;
   onSplitPdfPage?: (sourceFile: UniversalFileItem, pageIndex: number) => void;
   onShowToast: (msg: string) => void;
 }
@@ -163,6 +165,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
   onBack,
   onConvertFormat,
   onUpdateFile,
+  onEnrichFile,
   onSplitPdfPage,
   onShowToast,
 }) => {
@@ -237,6 +240,21 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
     setShowOriginal(true);
   }, [file.id]);
 
+  // The import-time PDF text is a quick estimate; once pdf.js has read the real
+  // pages, use that for the editable view (never over text the user has edited).
+  const applyRendererPdfText = (data: Parameters<typeof pdfDataFromRenderer>[1]) => {
+    const pdf = file.pdfData;
+    if (!pdf || !onEnrichFile) return;
+    const legacyImport = pdf.textSource === undefined && file.source === 'Device Upload' && !/Edited/.test(file.subtitle);
+    if (pdf.textSource !== 'estimate' && !legacyImport) return;
+    if (!data.pages.some((p) => p.paras.length)) return; // scanned images: keep the estimate
+    const next = pdfDataFromRenderer(file.name, data, pdf);
+    onEnrichFile(file.id, {
+      pdfData: next,
+      subtitle: `${next.pageCount} ${next.pageCount === 1 ? 'page' : 'pages'} • PDF`,
+    });
+  };
+
   const [selectedArchivePath, setSelectedArchivePath] = useState<string | null>(
     null
   );
@@ -308,9 +326,10 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
     const nextPdf = updater(file.pdfData);
     pushHistoryAndUpdate({
       ...file,
-      pdfData: nextPdf,
+      // Once the user edits, renderer text must never overwrite their changes
+      pdfData: { ...nextPdf, textSource: 'edited' },
       updatedAt: 'Edited just now',
-      subtitle: `${nextPdf.pages.length} HD Scan Pages • Edited`,
+      subtitle: `${nextPdf.pages.length} ${nextPdf.pages.length === 1 ? 'page' : 'pages'} • Edited`,
     });
   };
 
@@ -766,6 +785,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
           kind={originalKind}
           height={Math.max(440, windowHeight - (isMobile ? 120 : 170))}
           onFallback={() => setShowOriginal(false)}
+          onText={originalKind === 'pdf' ? applyRendererPdfText : undefined}
         />
       ) : (
       <>
@@ -1143,7 +1163,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                 {(
                   file.pdfData.pages[activePdfPage] || file.pdfData.pages[0]
                 ).clauses
-                  .map((c) => `${c.heading}\n${c.text}${c.highlighted || ''}`)
+                  .map((c) => [c.heading, `${c.text}${c.highlighted || ''}`].filter(Boolean).join('\n'))
                   .join('\n\n')}
               </Text>
             </View>
@@ -1234,7 +1254,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                     <StageToggle
                       icon="file"
                       label="Original"
-                      onPress={() => setPdfViewMode('native')}
+                      onPress={() => (originalKind ? setShowOriginal(true) : setPdfViewMode('native'))}
                     />
                   ) : null}
                 </>
@@ -1415,10 +1435,13 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       { borderColor: theme.border },
                     ]}
                   >
-                    <WebView
-                      source={{ uri: file.rawUri }}
-                      style={{ flex: 1, backgroundColor: theme.bg }}
-                      startInLoadingState
+                    {/* pdf.js renderer: Android's WebView can't display a PDF from a file URI */}
+                    <OriginalDocumentView
+                      uri={file.rawUri}
+                      kind="pdf"
+                      height={500}
+                      onFallback={() => setPdfViewMode('camscanner')}
+                      onText={applyRendererPdfText}
                     />
                   </View>
                 ) : (
@@ -1526,7 +1549,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           ]}
                         />
                       </View>
-                    ) : (
+                    ) : page.title ? (
                       <Text
                         style={[
                           styles.pdfSheetTitle,
@@ -1539,7 +1562,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                       >
                         {page.title}
                       </Text>
-                    )}
+                    ) : null}
 
                     {/* Scanned Camera / Gallery Image Preview */}
                     {page.scanImageUri && (
@@ -1892,15 +1915,17 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                           </View>
                         ) : (
                           <>
-                            <Text
-                              style={{
-                                color: activeScanStyle.titleColor,
-                                fontSize: Math.round(13.5 * pdfZoom),
-                                fontWeight: '700',
-                              }}
-                            >
-                              {c.heading}
-                            </Text>
+                            {c.heading ? (
+                              <Text
+                                style={{
+                                  color: activeScanStyle.titleColor,
+                                  fontSize: Math.round(13.5 * pdfZoom),
+                                  fontWeight: '700',
+                                }}
+                              >
+                                {c.heading}
+                              </Text>
+                            ) : null}
                             <Text
                               selectable
                               style={{
@@ -2108,7 +2133,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                             marginTop: 2,
                           }}
                         >
-                          {p.title}
+                          {p.title || `Page ${p.pageNumber}`}
                         </Text>
                       </TouchableOpacity>
                     );

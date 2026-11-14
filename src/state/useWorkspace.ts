@@ -17,6 +17,7 @@ import {
 } from '../core/persistence';
 import { DocumentTemplateSpec } from '../core/templates';
 import { haptic } from '../core/haptics';
+import { deleteImportedFile } from '../core/original-file';
 
 export interface ToastAction {
   label: string;
@@ -430,6 +431,9 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
 
 
   const resetWorkspace = async () => {
+    // Imported originals would otherwise stay on disk with nothing pointing at them
+    const stored = new Set(files.map((f) => f.rawUri).filter((u): u is string => !!u));
+    stored.forEach((u) => deleteImportedFile(u));
     await resetPersistedWorkspace(SAMPLE_WORKSPACE_FILES);
     setFiles(SAMPLE_WORKSPACE_FILES);
     setActiveFile(SAMPLE_WORKSPACE_FILES[0]);

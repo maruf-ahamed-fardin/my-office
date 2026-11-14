@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { OriginalKind, readFileBase64 } from '../../core/original-file';
+import { PdfPara } from '../../core/pdf-text';
 import { useTheme } from '../../theme/ThemeContext';
 import { RADIUS, SPACE, TYPE } from '../../theme/theme';
 import { Button } from '../ui/primitives';
@@ -13,11 +14,16 @@ interface OriginalDocumentViewProps {
   height: number;
   /** Switch to the editable (parsed) view */
   onFallback: () => void;
+  /** PDF only: exact per-page text read by the renderer, for the editable view */
+  onText?: (data: { pages: { paras: PdfPara[] }[]; numPages: number }) => void;
 }
+
+/** injectJavaScript with one multi-megabyte string stalls Android; send the file in slices. */
+const INJECT_CHUNK = 512 * 1024;
 
 type Status = 'loading' | 'ready' | 'error';
 
-export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({ uri, kind, height, onFallback }) => {
+export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({ uri, kind, height, onFallback, onText }) => {
   const theme = useTheme();
   const canvasBg = theme.isDark ? '#1A1916' : '#E7E4DD';
   const html = useMemo(() => buildOriginalHtml(kind, canvasBg), [kind, canvasBg]);
@@ -32,6 +38,9 @@ export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({ uri,
   const injected = useRef(false);
   const webRef = useRef<React.ComponentRef<typeof WebView>>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  // Latest callback, so the once-registered web message listener never calls a stale one
+  const onTextRef = useRef(onText);
+  onTextRef.current = onText;
 
   const inject = () => {
     if (injected.current || !b64.current || !htmlLoaded.current) return;
@@ -40,7 +49,14 @@ export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({ uri,
       const w = frameRef.current?.contentWindow as (Window & { __loadDoc?: (b: string) => void }) | null;
       w?.__loadDoc?.(b64.current);
     } else {
-      webRef.current?.injectJavaScript(`window.__loadDoc(${JSON.stringify(b64.current)}); true;`);
+      const data = b64.current;
+      const web = webRef.current;
+      if (!web) return;
+      web.injectJavaScript('window.__parts = []; true;');
+      for (let i = 0; i < data.length; i += INJECT_CHUNK) {
+        web.injectJavaScript(`window.__parts.push(${JSON.stringify(data.slice(i, i + INJECT_CHUNK))}); true;`);
+      }
+      web.injectJavaScript("window.__loadDoc(window.__parts.join('')); window.__parts = null; true;");
     }
   };
 
@@ -69,7 +85,12 @@ export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({ uri,
   }, [uri, attempt]);
 
   const handleMessage = (raw: string) => {
-    let msg: { type: string; pages?: number; message?: string };
+    let msg: {
+      type: string;
+      pages?: number | { paras: PdfPara[] }[];
+      numPages?: number;
+      message?: string;
+    };
     try {
       msg = JSON.parse(raw);
     } catch {
@@ -79,8 +100,10 @@ export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({ uri,
       htmlLoaded.current = true;
       inject();
     } else if (msg.type === 'ready') {
-      setPages(msg.pages || 0);
+      setPages(typeof msg.pages === 'number' ? msg.pages : 0);
       setStatus('ready');
+    } else if (msg.type === 'text' && Array.isArray(msg.pages)) {
+      onTextRef.current?.({ pages: msg.pages, numPages: msg.numPages || msg.pages.length });
     } else if (msg.type === 'error') {
       setError(
         msg.message === 'offline'

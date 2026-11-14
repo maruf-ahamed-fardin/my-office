@@ -44,6 +44,8 @@ export interface ExcelSheetData {
 
 export interface PdfDocumentData {
   objectUrl?: string;
+  /** Where the editable text came from: a quick byte scan, the pdf.js renderer, or the user */
+  textSource?: 'estimate' | 'renderer' | 'edited';
   docId: string;
   pageCount: number;
   isSigned: boolean;

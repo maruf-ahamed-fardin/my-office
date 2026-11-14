@@ -114,6 +114,54 @@ ${scripts}
     }, { rootMargin: '1200px 0px' });
     els.forEach(function (d) { io.observe(d); });
     trackPages(els);
+    extractPdfText(pdf);
+  }
+
+  // Exact per-page text for the app's editable view: lines from text positions,
+  // paragraphs from line spacing / font-size changes. Sent once, in the background.
+  function extractPdfText(pdf) {
+    (async function () {
+      var out = [], budget = 600000, max = Math.min(pdf.numPages, 150);
+      for (var n = 1; n <= max && budget > 0; n++) {
+        var page = await pdf.getPage(n);
+        var tc = await page.getTextContent();
+        var lines = [], cur = null;
+        tc.items.forEach(function (it) {
+          if (typeof it.str !== 'string') return;
+          var x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 0;
+          if (cur && Math.abs(y - cur.y) > Math.max(2, h * 0.5)) { lines.push(cur); cur = null; }
+          if (!cur) cur = { text: '', y: y, h: h, x0: x, x1: x };
+          cur.text += it.str;
+          if (h > cur.h) cur.h = h;
+          if (it.str.trim()) { cur.x0 = Math.min(cur.x0, x); cur.x1 = Math.max(cur.x1, x + (it.width || 0)); }
+          if (it.hasEOL) { lines.push(cur); cur = null; }
+        });
+        if (cur) lines.push(cur);
+        lines = lines.filter(function (l) { return l.text.trim(); });
+        // Line spacing = the tighter gaps (paragraph spacing adds to it)
+        var gaps = [];
+        for (var i = 1; i < lines.length; i++) { var d = lines[i - 1].y - lines[i].y; if (d > 0) gaps.push(d); }
+        gaps.sort(function (a, b) { return a - b; });
+        var typical = gaps.length ? gaps[Math.floor(gaps.length * 0.2)] : 0;
+        var right = 0;
+        lines.forEach(function (l) { right = Math.max(right, l.x1); });
+        var paras = [], p = null;
+        lines.forEach(function (l, i) {
+          var t = l.text.trim().split(' ').filter(Boolean).join(' ');
+          var prev = lines[i - 1];
+          var gap = prev ? prev.y - l.y : 0;
+          // A line that stops well short of the right edge ends its paragraph
+          var prevShort = prev && right && (right - prev.x1) > Math.max(24, (right - prev.x0) * 0.15);
+          var fresh = !p || gap <= 0 || (typical && gap > typical * 1.3) || Math.abs(l.h - p.size) > 1.2 || prevShort;
+          if (fresh) { if (p) paras.push(p); p = { text: t, size: Math.round(l.h * 10) / 10 }; }
+          else p.text = p.text.slice(-1) === '-' ? p.text.slice(0, -1) + t : p.text + ' ' + t;
+        });
+        if (p) paras.push(p);
+        paras.forEach(function (q) { budget -= q.text.length; });
+        out.push({ paras: paras });
+      }
+      post({ type: 'text', pages: out, numPages: pdf.numPages });
+    })().catch(function () {});
   }
 
   async function renderDocx(bytes) {

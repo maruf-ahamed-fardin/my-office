@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { utf8Decode } from './bytes';
 import { WordDocumentData, WordSection } from './file-types';
 
 /*
@@ -28,8 +29,10 @@ const tidy = (s: string) => s.replace(/[\u0000-\u001F]/g, ' ').replace(/\s+/g, '
 function inferStructure(blocks: DocBlock[]): DocBlock[] {
   const hasTitle = blocks.some((b) => b.kind === 'title');
   const hasHeadings = blocks.some((b) => b.kind === 'h');
+  // Starts like a heading: not a lowercase letter, bullet or punctuation (caseless scripts like Bangla pass)
+  const headingStart = (c: string) => c === c.toUpperCase() && !/[\s\-–—•*·.,;:!?'"“”‘’()[\]{}]/.test(c);
   const isShort = (t: string) =>
-    t.length <= 80 && t.split(/\s+/).length <= 10 && !/[.,;:!?…)"”]$/.test(t) && /^[\p{Lu}\p{N}]/u.test(t);
+    t.length <= 80 && t.split(/\s+/).length <= 10 && !/[.,;:!?…।)"”]$/.test(t) && headingStart(t[0]);
   return blocks.map((b, i) => {
     if (b.kind !== 'p') return b;
     if (i === 0 && !hasTitle && b.text.length <= 120 && !/[.;:]$/.test(b.text)) return { kind: 'title', text: b.text };
@@ -776,7 +779,7 @@ export async function parseWordFile(buffer: ArrayBuffer, filename: string): Prom
     throw new Error('Unknown zipped document');
   }
   if (head[0] === 0xd0 && head[1] === 0xcf) return parseDoc(buffer, fallbackTitle);
-  const text = new TextDecoder('utf-8').decode(buffer);
+  const text = utf8Decode(new Uint8Array(buffer));
   if (text.trimStart().startsWith('{\\rtf')) return parseRtf(text, fallbackTitle);
   return parsePlainOrHtml(text, fallbackTitle);
 }

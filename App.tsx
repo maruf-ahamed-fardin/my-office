@@ -264,6 +264,7 @@ function Root() {
           }}
           onConvertFormat={ws.convert}
           onUpdateFile={ws.updateFile}
+          onEnrichFile={ws.enrichFile}
           onSplitPdfPage={ws.splitPage}
           onShowToast={(m) => notify(m)}
         />
