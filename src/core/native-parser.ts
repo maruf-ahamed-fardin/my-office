@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { persistImportedFile } from './original-file';
+import { parseWordFile } from './doc-import';
 import pako from 'pako';
 import { utf8Decode, latin1Decode } from './bytes';
 import {
@@ -10,7 +11,6 @@ import {
   PdfDocumentData,
   PptxSlideData,
   UniversalFileItem,
-  WordSection,
   detectFileCategory,
   formatByteSize,
 } from './file-types';
@@ -76,34 +76,12 @@ export async function parsePickedMobileAsset(
   item.rawUri = await persistImportedFile(asset.uri, asset.name, id);
 
   try {
-    if (category === 'word' && extension === 'DOCX') {
-      const wordData = await parseDocxBuffer(asset.name, arrayBuffer);
+    if (category === 'word') {
+      // DOCX, DOC, RTF, ODT — detected from the bytes, not the extension
+      const wordData = await parseWordFile(arrayBuffer, asset.name);
       item.wordData = wordData;
-      item.subtitle = `${wordData.pageCount} pages • ${wordData.wordCount.toLocaleString()} words`;
-    } else if (category === 'word') {
-      const text = new TextDecoder('utf-8').decode(arrayBuffer);
-      const paras = text
-        .split(/\r?\n\r?\n/)
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .slice(0, 100);
-      const words = text.split(/\s+/).filter(Boolean).length;
-      item.wordData = {
-        title: asset.name,
-        author: 'Local Mobile Document',
-        wordCount: words,
-        pageCount: Math.max(1, Math.ceil(words / 300)),
-        confidentiality: 'ON-DEVICE DOCUMENT STREAM',
-        sections: [
-          {
-            id: 'sec-1',
-            heading: asset.name,
-            level: 1,
-            paragraphs: paras.length ? paras : ['(Document loaded cleanly)'],
-          },
-        ],
-      };
-      item.subtitle = `${item.wordData.pageCount} pages • ${words} words`;
+      const pages = wordData.pageCount;
+      item.subtitle = `${pages} ${pages === 1 ? 'page' : 'pages'} • ${wordData.wordCount.toLocaleString()} words`;
     } else if (category === 'excel') {
       if (extension === 'CSV' || extension === 'TSV') {
         const text = new TextDecoder('utf-8').decode(arrayBuffer);
@@ -330,62 +308,6 @@ function isValidTextSnippet(txt: string): boolean {
   }
   // Check that it contains at least some alphanumeric characters
   return /[a-zA-Z0-9]{2,}/.test(txt);
-}
-
-async function parseDocxBuffer(filename: string, buffer: ArrayBuffer) {
-  const zip = await JSZip.loadAsync(buffer);
-  const docFile = zip.file('word/document.xml');
-  if (!docFile) throw new Error('Invalid DOCX');
-  const xml = await docFile.async('text');
-
-  const pBlocks = matchAllTagContents(xml, 'w:p');
-  const sections: WordSection[] = [];
-  let currentSection: WordSection = {
-    id: 'sec-1',
-    heading: filename.replace(/\.docx$/i, ''),
-    level: 1,
-    paragraphs: [],
-  };
-  let totalWords = 0;
-
-  for (const pXml of pBlocks) {
-    const tRuns = matchAllTagContents(pXml, 'w:t').map(decodeXmlEntities);
-    const paraText = tRuns.join('').trim();
-    if (!paraText) continue;
-
-    totalWords += paraText.split(/\s+/).length;
-    const isHeading = /w:pStyle\s+w:val="(?:Heading1|Heading2|Title)"/i.test(pXml);
-
-    if (isHeading) {
-      if (currentSection.paragraphs.length > 0) {
-        sections.push(currentSection);
-      }
-      currentSection = {
-        id: `sec-${sections.length + 1}`,
-        heading: paraText,
-        level: 1,
-        paragraphs: [],
-      };
-    } else {
-      currentSection.paragraphs.push(paraText);
-    }
-  }
-
-  if (currentSection.paragraphs.length > 0 || sections.length === 0) {
-    if (currentSection.paragraphs.length === 0) {
-      currentSection.paragraphs.push('(OpenXML document loaded)');
-    }
-    sections.push(currentSection);
-  }
-
-  return {
-    title: filename.replace(/\.docx$/i, ''),
-    author: 'OpenXML Mobile Stream',
-    wordCount: totalWords,
-    pageCount: Math.max(1, Math.ceil(totalWords / 300)),
-    confidentiality: 'ON-DEVICE OPENXML ENGINE',
-    sections,
-  };
 }
 
 function parseCsvString(filename: string, text: string, delimiter: string): ExcelSheetData[] {
