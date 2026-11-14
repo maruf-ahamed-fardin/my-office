@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
-import { UniversalFileItem } from '../core/file-types';
+import { touchFile, UniversalFileItem } from '../core/file-types';
 import { SAMPLE_WORKSPACE_FILES } from '../core/sample-files';
 import { parsePickedMobileAsset } from '../core/native-parser';
 import {
@@ -212,21 +212,41 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     savePersistedWorkspace(files);
   }, [files, hydrated]);
 
+  // Keeps "recent" order honest: whatever was opened or changed last comes first
+  const moveToFront = (list: UniversalFileItem[], id: string, replacement?: UniversalFileItem) => {
+    const i = list.findIndex((f) => f.id === id);
+    if (i < 0) return list;
+    const item = replacement || list[i];
+    if (i === 0 && !replacement) return list;
+    return [item, ...list.slice(0, i), ...list.slice(i + 1)];
+  };
+
   const open = (item: UniversalFileItem) => {
     setActiveFile(item);
+    setFiles((prev) => moveToFront(prev, item.id));
     onOpen(item);
   };
 
-  const addAndOpen = (item: UniversalFileItem, msg: string) => {
+  const addAndOpen = (raw: UniversalFileItem, msg: string) => {
+    const verb = raw.updatedAt.replace(/\s*just now$/i, '').trim() || 'Added';
+    const item = touchFile(raw, verb);
     setFiles((prev) => [item, ...prev]);
     open(item);
     haptic('success');
     notify(msg);
   };
 
-  const updateFile = (updated: UniversalFileItem) => {
+  const updateFile = (edited: UniversalFileItem) => {
+    const updated = touchFile(edited, 'Edited');
     setActiveFile(updated);
-    setFiles((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    setFiles((prev) => moveToFront(prev, updated.id, updated));
+  };
+
+  /** Replaces parsed data (e.g. text recovered by the renderer) without counting as an edit. */
+  const enrichFile = (id: string, patch: Partial<UniversalFileItem>) => {
+    const apply = (f: UniversalFileItem) => (f.id === id ? { ...f, ...patch } : f);
+    setFiles((prev) => prev.map(apply));
+    setActiveFile((prev) => apply(prev));
   };
 
   const createNew = (format: ConvertibleTargetFormat) => {
@@ -374,7 +394,7 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     const name = typedExt ? typed : `${typed}${oldExt}`;
     if (name === current.name) return true;
     const apply = (f: UniversalFileItem) =>
-      f.id === id ? { ...f, name, updatedAt: 'Renamed just now' } : f;
+      f.id === id ? touchFile({ ...f, name }, 'Renamed') : f;
     setFiles((prev) => prev.map(apply));
     setActiveFile((prev) => apply(prev));
     notify(`Renamed to ${name}`);
@@ -389,13 +409,15 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     let name = `${base} copy${ext}`;
     let n = 2;
     while (files.some((f) => f.name === name)) name = `${base} copy ${n++}${ext}`;
-    const copy: UniversalFileItem = {
-      ...src,
-      id: `${src.id.split('~')[0]}~copy-${Date.now()}`,
-      name,
-      starred: false,
-      updatedAt: 'Duplicated just now',
-    };
+    const copy: UniversalFileItem = touchFile(
+      {
+        ...src,
+        id: `${src.id.split('~')[0]}~copy-${Date.now()}`,
+        name,
+        starred: false,
+      },
+      'Duplicated'
+    );
     setFiles((prev) => {
       const i = prev.findIndex((f) => f.id === id);
       const next = [...prev];
@@ -421,7 +443,7 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
 
   const convertAndExport = async (source: UniversalFileItem, target: ConvertibleTargetFormat) => {
     notify(`Preparing ${target.toUpperCase()}…`, 'info');
-    const converted = convertUniversalFile(source, target);
+    const converted = touchFile(convertUniversalFile(source, target), 'Created');
     setFiles((prev) => [converted, ...prev]);
     const res = await exportAndShareConvertedFile(converted, target);
     notify(res.message);
@@ -467,6 +489,7 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     activeFile,
     open,
     updateFile,
+    enrichFile,
     createNew,
     pickFile,
     scanImage,

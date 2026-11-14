@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { UniversalFileItem } from '../../core/file-types';
-import { NATIVE_FORMAT_PALETTE } from '../../theme/theme';
+import { MONO_FONT, NATIVE_FORMAT_PALETTE } from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
 import { SlideCanvas } from '../document/SlideDeck';
 
@@ -117,19 +117,22 @@ function DesignFirst({ f }: { f: UniversalFileItem }) {
 }
 
 function CodeFirst({ f }: { f: UniversalFileItem }) {
+  const entries = f.codeData?.archiveEntries || [];
   const lines = (f.codeData?.content || '').split(/\r?\n/).slice(0, 34);
+  // Archives list their entries; anything else (even a one-line file) shows its source
+  const showEntries = f.category === 'archive' && entries.length > 0;
   return (
     <View style={{ flex: 1, backgroundColor: '#15171C', padding: 28 }}>
-      {lines.length > 1 ? (
+      {!showEntries ? (
         lines.map((l, i) => (
-          <Text key={i} numberOfLines={1} style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 20, color: i % 5 === 0 ? '#C2A6FF' : '#C9CED8' }}>
+          <Text key={i} numberOfLines={1} style={{ fontFamily: MONO_FONT, fontSize: 13, lineHeight: 20, color: i % 5 === 0 ? '#C2A6FF' : '#C9CED8' }}>
             {l || ' '}
           </Text>
         ))
       ) : (
         <>
-          {(f.codeData?.archiveEntries || []).slice(0, 18).map((e, i) => (
-            <Text key={i} numberOfLines={1} style={{ fontFamily: 'monospace', fontSize: 13, lineHeight: 22, color: e.isDirectory ? '#FCCB52' : '#C9CED8' }}>
+          {entries.slice(0, 18).map((e, i) => (
+            <Text key={i} numberOfLines={1} style={{ fontFamily: MONO_FONT, fontSize: 13, lineHeight: 22, color: e.isDirectory ? '#FCCB52' : '#C9CED8' }}>
               {e.isDirectory ? '▸ ' : '  '}
               {e.path}
             </Text>
@@ -146,7 +149,8 @@ interface FileThumbnailProps {
   height: number;
 }
 
-export const FileThumbnail: React.FC<FileThumbnailProps> = ({ file, width, height }) => {
+// Memoized: each thumbnail draws a full page of text, so only redraw when the file changes
+export const FileThumbnail = React.memo(function FileThumbnail({ file, width, height }: FileThumbnailProps) {
   const palette = NATIVE_FORMAT_PALETTE[file.category] || NATIVE_FORMAT_PALETTE.binary;
 
   // Slides: show the real first slide, letterboxed in the card
@@ -211,5 +215,5 @@ export const FileThumbnail: React.FC<FileThumbnailProps> = ({ file, width, heigh
       </View>
     </View>
   );
-};
+});
 

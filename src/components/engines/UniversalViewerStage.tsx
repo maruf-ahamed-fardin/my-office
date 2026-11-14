@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
-import { UniversalFileItem } from '../../core/file-types';
+import { UniversalFileItem, whenLabel } from '../../core/file-types';
 import {
   CONVERTIBLE_TARGETS,
   ConvertibleTargetFormat,
@@ -633,7 +633,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
               style={[styles.docMeta, { color: theme.muted }]}
             >
               {NATIVE_FORMAT_PALETTE[file.category]?.label || file.extension} ·{' '}
-              {file.sizeFormatted} · {file.updatedAt}
+              {file.sizeFormatted} · {whenLabel(file)}
             </Text>
           </View>
 

@@ -123,7 +123,12 @@ export interface UniversalFileItem {
   category: FileCategory;
   sizeFormatted: string;
   sizeBytes: number;
+  /** Static fallback label, e.g. "2 hours ago" (sample files, older saves) */
   updatedAt: string;
+  /** When the file was last created/edited/renamed (epoch ms) — drives live labels */
+  touchedAt?: number;
+  /** What happened at touchedAt: "Edited", "Created", "Renamed"… */
+  touchedVerb?: string;
   source: 'Local Storage' | 'Canva Connect' | 'OneDrive' | 'Google Drive' | 'Device Upload';
   starred?: boolean;
   openLatencyMs: number;
@@ -205,4 +210,34 @@ export function formatByteSize(bytes: number): string {
   if (kb < 1024) return `${kb.toFixed(1)} KB`;
   const mb = kb / 1024;
   return `${mb.toFixed(2)} MB`;
+}
+
+/** "just now", "5 min ago", "3 h ago", "yesterday", "12 Nov" */
+export function relativeTime(ts: number, now = Date.now()): string {
+  const diff = Math.max(0, now - ts);
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const then = new Date(ts);
+  const today = new Date(now);
+  const sameDay = then.toDateString() === today.toDateString();
+  if (sameDay) return `${Math.floor(min / 60)} h ago`;
+  const yesterday = new Date(now - 86400000);
+  if (then.toDateString() === yesterday.toDateString()) return 'yesterday';
+  return then.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(then.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
+
+/** Human label for when a file last changed, kept fresh from its timestamp. */
+export function whenLabel(file: UniversalFileItem): string {
+  if (!file.touchedAt) return file.updatedAt;
+  return `${file.touchedVerb || 'Updated'} ${relativeTime(file.touchedAt)}`;
+}
+
+/** Marks a file as changed right now. */
+export function touchFile<T extends UniversalFileItem>(file: T, verb: string): T {
+  return { ...file, touchedAt: Date.now(), touchedVerb: verb, updatedAt: `${verb} just now` };
 }

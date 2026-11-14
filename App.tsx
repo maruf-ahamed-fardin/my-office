@@ -13,7 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { UniversalFileItem } from './src/core/file-types';
+import { UniversalFileItem, whenLabel } from './src/core/file-types';
 import { CONVERTIBLE_TARGETS, ConvertibleTargetFormat } from './src/core/format-converter';
 import {
   AppPreferences,
@@ -44,7 +44,7 @@ import { DocScrollProvider, useDocScrollController } from './src/components/docu
 import { PageIndicatorPill } from './src/components/document/PageStage';
 import { fileMeta } from './src/components/files/FileItems';
 import { HomeScreen } from './src/screens/HomeScreen';
-import { FilesScreen } from './src/screens/FilesScreen';
+import { FilesFilter, FilesScreen } from './src/screens/FilesScreen';
 import { ToolsScreen } from './src/screens/ToolsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 
@@ -161,10 +161,17 @@ function Root() {
   /* ---------------- Navigation ---------------- */
   const [activeTab, setActiveTab] = useState<NavTabId>('home');
   const [editorOpen, setEditorOpen] = useState(false);
+  // How the Files tab should open when reached from Home (search / starred)
+  const [filesIntent, setFilesIntent] = useState<{ filter?: FilesFilter; focusSearch?: boolean } | null>(null);
   const goTab = (tab: NavTabId) => {
     if (tab !== activeTab || editorOpen) haptic('select');
     setEditorOpen(false);
+    setFilesIntent(null);
     setActiveTab(tab);
+  };
+  const openFiles = (intent: { filter?: FilesFilter; focusSearch?: boolean }) => {
+    goTab('files');
+    setFilesIntent(intent);
   };
 
   // Lets the page canvas inside the editor follow and drive scrolling
@@ -275,6 +282,8 @@ function Root() {
             onMore={setMoreFile}
             onToggleStar={ws.toggleStar}
             onPickFile={ws.pickFile}
+            initialFilter={filesIntent?.filter}
+            focusSearch={filesIntent?.focusSearch}
           />
         );
       case 'tools':
@@ -321,8 +330,14 @@ function Root() {
             onOpenTools={() => goTab('tools')}
             onTemplate={ws.fromTemplate}
             onSeeAllFiles={() => goTab('files')}
-            onSearch={() => goTab('files')}
-            onToggleTheme={() => updatePrefs({ themePreference: isDark ? 'light' : 'dark' })}
+            onSearch={() => openFiles({ focusSearch: true })}
+            onSeeStarred={() => openFiles({ filter: 'starred' })}
+            onToggleTheme={() => {
+              // Landing back on the system's own look returns to following the system
+              const next = isDark ? 'light' : 'dark';
+              const systemLook = systemScheme === 'light' ? 'light' : 'dark';
+              updatePrefs({ themePreference: next === systemLook ? 'system' : next });
+            }}
           />
         );
     }
@@ -449,7 +464,7 @@ function Root() {
         visible={!!moreFile}
         onClose={() => setMoreFile(null)}
         title={moreFile?.name}
-        subtitle={moreFile ? `${fileMeta(moreFile)} · ${moreFile.updatedAt}` : undefined}
+        subtitle={moreFile ? `${fileMeta(moreFile)} · ${whenLabel(moreFile)}` : undefined}
       >
         {moreFile ? (
           <>

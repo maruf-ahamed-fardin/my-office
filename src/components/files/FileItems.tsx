@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { UniversalFileItem } from '../../core/file-types';
+import { UniversalFileItem, whenLabel } from '../../core/file-types';
 import { useTheme } from '../../theme/ThemeContext';
 import { elevation, NATIVE_FORMAT_PALETTE, RADIUS, SPACE, TYPE } from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
@@ -68,7 +68,7 @@ export const FileRow: React.FC<FileItemProps> = ({ file, onPress, onMore, onTogg
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
           {file.starred ? <Feather name="star" size={12} color="#F5B400" /> : null}
           <Text numberOfLines={1} style={[TYPE.caption, { color: theme.muted, flexShrink: 1 }]}>
-            {fileMeta(file)} · {file.updatedAt}
+            {fileMeta(file)} · {whenLabel(file)}
           </Text>
         </View>
       </View>

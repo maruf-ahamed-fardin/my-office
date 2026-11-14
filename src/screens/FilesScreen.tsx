@@ -21,7 +21,8 @@ import {
   Touchable,
 } from '../components/ui/primitives';
 
-type Filter = FileCategory | 'all' | 'starred';
+export type FilesFilter = FileCategory | 'all' | 'starred';
+type Filter = FilesFilter;
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -68,6 +69,10 @@ interface FilesScreenProps {
   onMore: (f: UniversalFileItem) => void;
   onToggleStar: (id: string) => void;
   onPickFile: () => void;
+  /** Filter to start on (e.g. "starred" when coming from Home) */
+  initialFilter?: FilesFilter;
+  /** Focus the search field on arrival (Home's search entry) */
+  focusSearch?: boolean;
 }
 
 export const FilesScreen: React.FC<FilesScreenProps> = ({
@@ -80,10 +85,12 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
   onMore,
   onToggleStar,
   onPickFile,
+  initialFilter = 'all',
+  focusSearch,
 }) => {
   const theme = useTheme();
   const { isPhone, gutter } = useLayout();
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const [query, setQuery] = useState('');
   const [sortOpen, setSortOpen] = useState(false);
 
@@ -129,6 +136,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
           value={query}
           onChangeText={setQuery}
           placeholder="Search by name or type"
+          autoFocus={focusSearch}
           style={{ flex: 1 }}
         />
         <Segmented

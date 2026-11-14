@@ -475,9 +475,10 @@ interface SearchBarProps {
   onChangeText: (v: string) => void;
   placeholder?: string;
   style?: StyleProp<ViewStyle>;
+  autoFocus?: boolean;
 }
 
-export const SearchBar: React.FC<SearchBarProps> = ({ value, onChangeText, placeholder, style }) => {
+export const SearchBar: React.FC<SearchBarProps> = ({ value, onChangeText, placeholder, style, autoFocus }) => {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   return (
@@ -506,6 +507,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({ value, onChangeText, place
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         returnKeyType="search"
+        autoFocus={autoFocus}
         style={[
           { flex: 1, fontSize: 15, color: theme.text, paddingVertical: 0, height: '100%' },
           // Remove the default web focus outline; the border shows focus instead
