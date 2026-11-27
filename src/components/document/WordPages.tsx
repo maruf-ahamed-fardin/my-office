@@ -4,22 +4,24 @@ import { WordDocumentData } from '../../core/file-types';
 import { FlowBlock, Paginator, splitText } from './Paginator';
 import { PAPER, PageStage } from './PageStage';
 
-/* Word "Print Layout": A4 pages, 1-inch-ish margins, running header/footer. */
+/* Word "Print Layout": A4 pages with generous margins, clear typographic scale,
+   clean tables, and crisp headers/footers like Word Online / Google Docs in a browser. */
 
-const M = { top: 72, bottom: 72, side: 66 };
+const M = { top: 68, bottom: 68, side: 62 };
 const CONTENT_W = PAPER.A4.width - M.side * 2;
 const CONTENT_H = PAPER.A4.height - M.top - M.bottom;
 
-const INK = '#1F2328';
+const INK = '#111827';
+const BODY = '#1F2937';
 const MUTED = '#6B7280';
-const HEADING = '#1F3A68';
-const ACCENT = '#2B6CF6';
+const HEADING = '#1E3A8A';
+const ACCENT = '#2563EB';
 
 const s = {
-  body: { fontSize: 10.5, lineHeight: 16, color: INK } as const,
-  h1: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: HEADING } as const,
-  h2: { fontSize: 12, lineHeight: 17, fontWeight: '700', color: HEADING } as const,
-  h3: { fontSize: 11, lineHeight: 16, fontWeight: '700', color: INK } as const,
+  body: { fontSize: 12, lineHeight: 18.5, color: BODY } as const,
+  h1: { fontSize: 16.5, lineHeight: 22, fontWeight: '700', color: HEADING } as const,
+  h2: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: HEADING } as const,
+  h3: { fontSize: 12.5, lineHeight: 17.5, fontWeight: '700', color: INK } as const,
 };
 
 function buildBlocks(doc: WordDocumentData): FlowBlock[] {
@@ -28,19 +30,19 @@ function buildBlocks(doc: WordDocumentData): FlowBlock[] {
   blocks.push({
     key: 'title',
     node: (
-      <View style={{ paddingBottom: 14 }}>
+      <View style={{ paddingBottom: 16 }}>
         {doc.confidentiality ? (
-          <Text style={{ fontSize: 8, fontWeight: '700', letterSpacing: 1, color: ACCENT, marginBottom: 8 }}>
+          <Text style={{ fontSize: 9, fontWeight: '700', letterSpacing: 1, color: ACCENT, marginBottom: 8 }}>
             {doc.confidentiality.toUpperCase()}
           </Text>
         ) : null}
-        <Text style={{ fontSize: 22, lineHeight: 27, fontWeight: '800', color: INK, letterSpacing: -0.4 }}>
+        <Text style={{ fontSize: 23, lineHeight: 29, fontWeight: '800', color: INK, letterSpacing: -0.4 }}>
           {doc.title}
         </Text>
         {doc.author ? (
-          <Text style={{ fontSize: 10, lineHeight: 14, color: MUTED, marginTop: 6 }}>{doc.author}</Text>
+          <Text style={{ fontSize: 11, lineHeight: 15, color: MUTED, marginTop: 6 }}>{doc.author}</Text>
         ) : null}
-        <View style={{ height: 1.5, backgroundColor: ACCENT, width: 48, marginTop: 12 }} />
+        <View style={{ height: 1.5, backgroundColor: '#E5E7EB', marginTop: 14 }} />
       </View>
     ),
   });
@@ -52,7 +54,7 @@ function buildBlocks(doc: WordDocumentData): FlowBlock[] {
         key: `${sec.id}-h`,
         keepWithNext: true,
         node: (
-          <View style={{ paddingTop: sec.level === 1 || !sec.level ? 14 : 10, paddingBottom: 5 }}>
+          <View style={{ paddingTop: sec.level === 1 || !sec.level ? 14 : 10, paddingBottom: 6 }}>
             <Text style={style}>{sec.heading}</Text>
           </View>
         ),
@@ -64,7 +66,7 @@ function buildBlocks(doc: WordDocumentData): FlowBlock[] {
         blocks.push({
           key: `${sec.id}-p${pi}-${ci}`,
           node: (
-            <View style={{ paddingBottom: 7 }}>
+            <View style={{ paddingBottom: 8 }}>
               <Text style={s.body}>{chunk}</Text>
             </View>
           ),
@@ -76,20 +78,21 @@ function buildBlocks(doc: WordDocumentData): FlowBlock[] {
       blocks.push({
         key: `${sec.id}-callout`,
         node: (
-          <View style={{ paddingVertical: 6 }}>
+          <View style={{ paddingVertical: 8 }}>
             <View
               style={{
                 borderLeftWidth: 3,
                 borderLeftColor: ACCENT,
-                backgroundColor: '#F2F6FE',
-                paddingVertical: 8,
-                paddingHorizontal: 10,
+                backgroundColor: '#F3F6FC',
+                paddingVertical: 10,
+                paddingHorizontal: 12,
+                borderRadius: 4,
               }}
             >
-              <Text style={{ fontSize: 10, fontWeight: '700', color: HEADING, marginBottom: 3 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: '700', color: HEADING, marginBottom: 3 }}>
                 {sec.callout.title}
               </Text>
-              <Text style={{ fontSize: 9.5, lineHeight: 14, color: INK }}>{sec.callout.body}</Text>
+              <Text style={{ fontSize: 11, lineHeight: 16, color: BODY }}>{sec.callout.body}</Text>
             </View>
           </View>
         ),
@@ -105,19 +108,19 @@ function buildBlocks(doc: WordDocumentData): FlowBlock[] {
         blocks.push({
           key: `${sec.id}-t${c}`,
           node: (
-            <View style={{ paddingVertical: 6 }}>
-              <View style={{ borderWidth: 0.75, borderColor: '#C7CFDD' }}>
-                <View style={{ flexDirection: 'row', backgroundColor: HEADING }}>
+            <View style={{ paddingVertical: 8 }}>
+              <View style={{ borderWidth: 0.75, borderColor: '#CBD5E1', borderRadius: 2, overflow: 'hidden' }}>
+                <View style={{ flexDirection: 'row', backgroundColor: '#F1F5F9' }}>
                   {headers.map((h, hi) => (
                     <Text
                       key={hi}
                       style={{
                         flex: 1,
-                        fontSize: 8.5,
+                        fontSize: 9.5,
                         fontWeight: '700',
-                        color: '#FFFFFF',
-                        paddingVertical: 5,
-                        paddingHorizontal: 6,
+                        color: INK,
+                        paddingVertical: 6,
+                        paddingHorizontal: 7,
                       }}
                     >
                       {h}
@@ -129,15 +132,15 @@ function buildBlocks(doc: WordDocumentData): FlowBlock[] {
                     key={ri}
                     style={{
                       flexDirection: 'row',
-                      backgroundColor: ri % 2 ? '#F6F8FB' : '#FFFFFF',
+                      backgroundColor: ri % 2 ? '#FAFAFA' : '#FFFFFF',
                       borderTopWidth: 0.75,
-                      borderTopColor: '#DCE2EC',
+                      borderTopColor: '#E2E8F0',
                     }}
                   >
                     {headers.map((_, ci) => (
                       <Text
                         key={ci}
-                        style={{ flex: 1, fontSize: 8.5, lineHeight: 12, color: INK, paddingVertical: 4, paddingHorizontal: 6 }}
+                        style={{ flex: 1, fontSize: 9.5, lineHeight: 13.5, color: BODY, paddingVertical: 5, paddingHorizontal: 7 }}
                       >
                         {row[ci] ?? ''}
                       </Text>
@@ -158,9 +161,10 @@ function buildBlocks(doc: WordDocumentData): FlowBlock[] {
 interface WordPagesProps {
   doc: WordDocumentData;
   fileName: string;
+  tools?: React.ReactNode;
 }
 
-export const WordPages: React.FC<WordPagesProps> = ({ doc, fileName }) => {
+export const WordPages: React.FC<WordPagesProps> = ({ doc, fileName, tools }) => {
   const blocks = useMemo(() => buildBlocks(doc), [doc]);
   const layoutKey = useMemo(() => JSON.stringify(doc).length + ':' + blocks.map((b) => b.key).join('|'), [doc, blocks]);
   const runningTitle = doc.title || fileName;
@@ -173,13 +177,14 @@ export const WordPages: React.FC<WordPagesProps> = ({ doc, fileName }) => {
           pageHeight={PAPER.A4.height}
           pageCount={pages.length}
           caption="A4 · Print layout"
+          tools={tools}
           renderPage={(i) => (
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
               {/* Running header */}
               <View
                 style={{
                   position: 'absolute',
-                  top: 32,
+                  top: 30,
                   left: M.side,
                   right: M.side,
                   flexDirection: 'row',
@@ -187,10 +192,10 @@ export const WordPages: React.FC<WordPagesProps> = ({ doc, fileName }) => {
                   gap: 12,
                 }}
               >
-                <Text numberOfLines={1} style={{ flex: 1, fontSize: 7.5, color: '#9AA1AE' }}>
+                <Text numberOfLines={1} style={{ flex: 1, fontSize: 8.5, color: '#9CA3AF' }}>
                   {i > 0 ? runningTitle : ''}
                 </Text>
-                <Text numberOfLines={1} style={{ fontSize: 7.5, color: '#9AA1AE' }}>
+                <Text numberOfLines={1} style={{ fontSize: 8.5, color: '#9CA3AF' }}>
                   {doc.confidentiality || ''}
                 </Text>
               </View>
@@ -203,8 +208,8 @@ export const WordPages: React.FC<WordPagesProps> = ({ doc, fileName }) => {
               </View>
 
               {/* Footer */}
-              <View style={{ position: 'absolute', bottom: 30, left: 0, right: 0, alignItems: 'center' }}>
-                <Text style={{ fontSize: 8, color: '#9AA1AE' }}>
+              <View style={{ position: 'absolute', bottom: 28, left: 0, right: 0, alignItems: 'center' }}>
+                <Text style={{ fontSize: 8.5, color: '#9CA3AF' }}>
                   Page {i + 1} of {pages.length}
                 </Text>
               </View>

@@ -3,15 +3,13 @@ import { LayoutChangeEvent, ScrollView, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import { useLayout } from '../../theme/useLayout';
-import { RADIUS } from '../../theme/theme';
+import { RADIUS, SPACE } from '../../theme/theme';
 import { Touchable } from '../ui/primitives';
 import { useDocScroll } from './DocScroll';
 
 /* ==========================================================================
-   PageStage — renders fixed-size "paper" pages on a neutral canvas, the way a
-   desktop office app or CamScanner shows a document: real page proportions,
-   drop shadows, page numbers, zoom, and a page-grid overview.
-   Pages are drawn at a logical size (e.g. A4 = 595×842) and scaled to fit.
+   PageStage — renders fixed-proportion document pages on a calibrated desk
+   backdrop, with a single compact browser-style toolbar (caption, tools, zoom, grid).
    ========================================================================== */
 
 export const PAPER = {
@@ -28,18 +26,13 @@ interface PageStageProps {
   renderPage: (index: number) => React.ReactNode;
   unit?: 'Page' | 'Slide' | 'Artboard';
   paperColor?: string;
-  /** Unscaled content shown under each page (e.g. speaker notes) */
   renderBelowPage?: (index: number) => React.ReactNode;
   onActiveChange?: (index: number) => void;
-  /** Small caption shown in the canvas toolbar, e.g. "A4 · Portrait" */
   caption?: string;
-  /** Extra controls placed in the canvas toolbar */
   tools?: React.ReactNode;
-  /** Hide the page-grid button (single artboards) */
   hideGrid?: boolean;
 }
 
-/** One page scaled from logical size into its on-screen box */
 const ScaledPage: React.FC<{
   w: number;
   h: number;
@@ -56,7 +49,7 @@ const ScaledPage: React.FC<{
       borderRadius: 2,
       overflow: 'hidden',
       boxShadow: elevated
-        ? '0px 1px 2px rgba(0,0,0,0.18), 0px 6px 18px rgba(0,0,0,0.16)'
+        ? '0px 2px 6px rgba(15,23,42,0.14), 0px 10px 28px rgba(15,23,42,0.16)'
         : undefined,
     }}
   >
@@ -101,11 +94,10 @@ export const PageStage: React.FC<PageStageProps> = ({
   const pageTops = useRef<number[]>([]);
   const lastMeasure = useRef(0);
 
-  const pad = isPhone ? 14 : 28;
-  const gap = isPhone ? 16 : 24;
+  const pad = isPhone ? 12 : 24;
+  const gap = isPhone ? 14 : 22;
   const avail = Math.max(0, canvasW - pad * 2);
-  // Don't blow small pages up beyond ~1.15x on large screens
-  const fitScale = avail > 0 ? Math.min(avail / pageWidth, 1.15) : 0;
+  const fitScale = avail > 0 ? Math.min(avail / pageWidth, 1.25) : 0;
   const scale = fitScale * ZOOMS[zoomIdx];
   const zoomed = ZOOMS[zoomIdx] > 1;
 
@@ -127,7 +119,7 @@ export const PageStage: React.FC<PageStageProps> = ({
         () => {}
       );
     } catch {
-      // measureLayout unsupported — indicator falls back to page 1
+      // ignore on platforms without measureLayout
     }
   }, [doc]);
 
@@ -163,7 +155,6 @@ export const PageStage: React.FC<PageStageProps> = ({
       const target = Math.max(0, Math.min(pageCount - 1, i));
       setGridMode(false);
       setActive(target);
-      // wait a frame so list mode is laid out before scrolling
       setTimeout(() => {
         measureColumn();
         setTimeout(() => {
@@ -175,7 +166,6 @@ export const PageStage: React.FC<PageStageProps> = ({
     [doc, measureColumn, pageCount]
   );
 
-  // Publish the floating "Page x / n" indicator
   useEffect(() => {
     if (!doc) return;
     if (gridMode || pageCount < 1) {
@@ -187,35 +177,32 @@ export const PageStage: React.FC<PageStageProps> = ({
 
   useEffect(() => () => doc?.setIndicator(null), [doc]);
 
-  const canvasBg = theme.isDark ? '#1A1D25' : '#E4E6EC';
-  const ctrlBg = theme.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.85)';
-  const ctrlFg = theme.isDark ? '#E6E8EF' : '#2A3042';
+  const canvasBg = theme.sunken;
 
-  const CtrlBtn: React.FC<{ icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void; active?: boolean; disabled?: boolean }> = ({
-    icon,
-    label,
-    onPress,
-    active: on,
-    disabled,
-  }) => (
+  const CtrlBtn: React.FC<{
+    icon: keyof typeof Feather.glyphMap;
+    label: string;
+    onPress: () => void;
+    active?: boolean;
+    disabled?: boolean;
+  }> = ({ icon, label, onPress, active: on, disabled }) => (
     <Touchable
       onPress={onPress}
       disabled={disabled}
       accessibilityLabel={label}
       style={{
-        width: 36,
-        height: 36,
-        borderRadius: RADIUS.sm + 2,
+        width: 32,
+        height: 32,
+        borderRadius: RADIUS.sm,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: on ? theme.accent : ctrlBg,
+        backgroundColor: on ? theme.accent : theme.cardAlt,
       }}
     >
-      <Feather name={icon} size={16} color={on ? '#FFFFFF' : ctrlFg} />
+      <Feather name={icon} size={15} color={on ? '#FFFFFF' : theme.text} />
     </Touchable>
   );
 
-  /* ---------------- Page list ---------------- */
   const pageList = (
     <View ref={columnRef} collapsable={false} style={{ alignItems: zoomed ? 'flex-start' : 'center', gap }}>
       {Array.from({ length: pageCount }).map((_, i) => (
@@ -238,7 +225,6 @@ export const PageStage: React.FC<PageStageProps> = ({
     </View>
   );
 
-  /* ---------------- Page grid (overview) ---------------- */
   const gridCols = isPhone ? 2 : avail > 900 ? 4 : 3;
   const gridGap = 14;
   const thumbW = avail > 0 ? (avail - gridGap * (gridCols - 1)) / gridCols : 0;
@@ -265,7 +251,7 @@ export const PageStage: React.FC<PageStageProps> = ({
               </ScaledPage>
             </View>
           </View>
-          <Text style={{ fontSize: 12.5, fontWeight: '700', color: i === active ? theme.accentText : theme.subtext }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: i === active ? theme.accentText : theme.subtext }}>
             {i + 1}
           </Text>
         </Touchable>
@@ -278,101 +264,113 @@ export const PageStage: React.FC<PageStageProps> = ({
       onLayout={onCanvasLayout}
       style={{
         backgroundColor: canvasBg,
-        borderRadius: isPhone ? 0 : RADIUS.xl,
+        borderRadius: isPhone ? 0 : RADIUS.lg,
         marginHorizontal: isPhone ? -gutter : 0,
-        paddingVertical: pad,
+        borderWidth: isPhone ? 0 : 1,
+        borderColor: theme.border,
         overflow: 'hidden',
       }}
     >
-      {/* Canvas toolbar */}
+      {/* Docked browser-style canvas toolbar */}
       <View
         style={{
           flexDirection: 'row',
+          flexWrap: 'wrap',
           alignItems: 'center',
-          gap: 8,
+          justifyContent: 'space-between',
+          gap: SPACE.sm,
           paddingHorizontal: pad,
-          marginBottom: pad,
+          paddingVertical: 10,
+          backgroundColor: theme.card,
+          borderBottomWidth: 1,
+          borderBottomColor: theme.border,
         }}
       >
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: 13.5, fontWeight: '700', color: ctrlFg }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+          <Text numberOfLines={1} style={{ fontSize: 12.5, fontWeight: '600', color: theme.text }}>
             {pageCount} {unit === 'Artboard' ? 'artboard' : `${unit.toLowerCase()}${pageCount === 1 ? '' : 's'}`}
           </Text>
           {caption ? (
-            <Text numberOfLines={1} style={{ fontSize: 12, color: theme.muted, marginTop: 1 }}>
-              {caption}
+            <Text numberOfLines={1} style={{ fontSize: 12, color: theme.muted }}>
+              · {caption}
             </Text>
           ) : null}
         </View>
-        {tools}
-        {!gridMode ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              borderRadius: RADIUS.sm + 2,
-              backgroundColor: ctrlBg,
-            }}
-          >
-            <Touchable
-              onPress={() => setZoomIdx((z) => Math.max(0, z - 1))}
-              disabled={zoomIdx === 0}
-              accessibilityLabel="Zoom out"
-              style={{ width: 34, height: 36, alignItems: 'center', justifyContent: 'center' }}
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {tools}
+          {!gridMode ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                borderRadius: RADIUS.sm,
+                backgroundColor: theme.cardAlt,
+                padding: 2,
+              }}
             >
-              <Feather name="minus" size={16} color={ctrlFg} />
-            </Touchable>
-            <Touchable
-              onPress={() => setZoomIdx(0)}
-              accessibilityLabel="Fit to width"
-              scaleOnPress={false}
-              style={{ minWidth: 44, height: 36, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Text style={{ fontSize: 12.5, fontWeight: '800', color: ctrlFg }}>
-                {zoomIdx === 0 ? 'Fit' : `${Math.round(ZOOMS[zoomIdx] * 100)}%`}
-              </Text>
-            </Touchable>
-            <Touchable
-              onPress={() => setZoomIdx((z) => Math.min(ZOOMS.length - 1, z + 1))}
-              disabled={zoomIdx === ZOOMS.length - 1}
-              accessibilityLabel="Zoom in"
-              style={{ width: 34, height: 36, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Feather name="plus" size={16} color={ctrlFg} />
-            </Touchable>
-          </View>
-        ) : null}
-        {!hideGrid && pageCount > 1 ? (
-          <CtrlBtn
-            icon="grid"
-            label={gridMode ? 'Show pages' : 'Show all pages'}
-            active={gridMode}
-            onPress={() => setGridMode((g) => !g)}
-          />
-        ) : null}
+              <Touchable
+                onPress={() => setZoomIdx((z) => Math.max(0, z - 1))}
+                disabled={zoomIdx === 0}
+                accessibilityLabel="Zoom out"
+                style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Feather name="minus" size={14} color={theme.text} />
+              </Touchable>
+              <Touchable
+                onPress={() => setZoomIdx(0)}
+                accessibilityLabel="Fit to width"
+                scaleOnPress={false}
+                style={{ minWidth: 40, height: 28, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>
+                  {zoomIdx === 0 ? 'Fit' : `${Math.round(ZOOMS[zoomIdx] * 100)}%`}
+                </Text>
+              </Touchable>
+              <Touchable
+                onPress={() => setZoomIdx((z) => Math.min(ZOOMS.length - 1, z + 1))}
+                disabled={zoomIdx === ZOOMS.length - 1}
+                accessibilityLabel="Zoom in"
+                style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Feather name="plus" size={14} color={theme.text} />
+              </Touchable>
+            </View>
+          ) : null}
+          {!hideGrid && pageCount > 1 ? (
+            <CtrlBtn
+              icon="grid"
+              label={gridMode ? 'Show pages' : 'Show all pages'}
+              active={gridMode}
+              onPress={() => setGridMode((g) => !g)}
+            />
+          ) : null}
+        </View>
       </View>
 
-      {canvasW === 0 ? (
-        <View style={{ height: 300 }} />
-      ) : gridMode ? (
-        <View style={{ paddingHorizontal: pad }}>{pageGrid}</View>
-      ) : zoomed ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator
-          contentContainerStyle={{ paddingHorizontal: pad }}
-        >
-          {pageList}
-        </ScrollView>
-      ) : (
-        <View style={{ paddingHorizontal: pad }}>{pageList}</View>
-      )}
+      <View style={{ paddingVertical: pad }}>
+        {canvasW === 0 ? (
+          <View style={{ height: 320 }} />
+        ) : gridMode ? (
+          <View style={{ paddingHorizontal: pad }}>{pageGrid}</View>
+        ) : zoomed ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator
+            contentContainerStyle={{ paddingHorizontal: pad }}
+          >
+            {pageList}
+          </ScrollView>
+        ) : (
+          <View style={{ paddingHorizontal: pad }}>{pageList}</View>
+        )}
+      </View>
     </View>
   );
 };
 
 /* --------------------------------------------------------------------------
-   Floating "Page x / n" pill — rendered by the app shell above the content
+   Floating "Page x / n" pill
    -------------------------------------------------------------------------- */
 
 export const PageIndicatorPill: React.FC<{
@@ -387,9 +385,11 @@ export const PageIndicatorPill: React.FC<{
         flexDirection: 'row',
         alignItems: 'center',
         borderRadius: RADIUS.pill,
-        backgroundColor: 'rgba(18, 20, 28, 0.88)',
+        backgroundColor: 'rgba(15, 23, 42, 0.90)',
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.12)',
         paddingHorizontal: 4,
-        height: 40,
+        height: 38,
         boxShadow: '0px 6px 18px rgba(0,0,0,0.28)',
       }}
     >
@@ -397,27 +397,25 @@ export const PageIndicatorPill: React.FC<{
         onPress={() => onJump(current - 1)}
         disabled={current === 0}
         accessibilityLabel={`Previous ${unit.toLowerCase()}`}
-        style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Feather name="chevron-up" size={18} color="#FFFFFF" />
+        <Feather name="chevron-up" size={17} color="#FFFFFF" />
       </Touchable>
-      <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '700', paddingHorizontal: 6, minWidth: 64, textAlign: 'center' }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', paddingHorizontal: 6, minWidth: 60, textAlign: 'center' }}>
         {current + 1} / {total}
       </Text>
       <Touchable
         onPress={() => onJump(current + 1)}
         disabled={current >= total - 1}
         accessibilityLabel={`Next ${unit.toLowerCase()}`}
-        style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Feather name="chevron-down" size={18} color="#FFFFFF" />
+        <Feather name="chevron-down" size={17} color="#FFFFFF" />
       </Touchable>
     </View>
   );
 };
 
-
-/** Compact pill toggle for the canvas toolbar */
 export const StageToggle: React.FC<{
   icon: keyof typeof Feather.glyphMap;
   label: string;
@@ -426,25 +424,24 @@ export const StageToggle: React.FC<{
 }> = ({ icon, label, active, onPress }) => {
   const theme = useTheme();
   const { isPhone } = useLayout();
-  const idle = theme.isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.85)';
-  const fg = active ? '#FFFFFF' : theme.isDark ? '#E6E8EF' : '#2A3042';
+  const fg = active ? '#FFFFFF' : theme.text;
   return (
     <Touchable
       onPress={onPress}
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       style={{
-        height: 36,
-        paddingHorizontal: isPhone ? 10 : 12,
-        borderRadius: RADIUS.sm + 2,
+        height: 32,
+        paddingHorizontal: isPhone ? 9 : 11,
+        borderRadius: RADIUS.sm,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        backgroundColor: active ? theme.accent : idle,
+        gap: 5,
+        backgroundColor: active ? theme.accent : theme.cardAlt,
       }}
     >
-      <Feather name={icon} size={15} color={fg} />
-      {!isPhone ? <Text style={{ fontSize: 12.5, fontWeight: '700', color: fg }}>{label}</Text> : null}
+      <Feather name={icon} size={14} color={fg} />
+      {!isPhone ? <Text style={{ fontSize: 12, fontWeight: '600', color: fg }}>{label}</Text> : null}
     </Touchable>
   );
 };
