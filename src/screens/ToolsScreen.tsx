@@ -129,19 +129,19 @@ export const ToolsScreen: React.FC<ToolsScreenProps> = ({
   const source = files.find((f) => f.id === sourceId) || files[0];
 
   const quickTools: { icon: FeatherName; title: string; desc: string; tint: string; onPress: () => void }[] = [
-    { icon: 'camera', title: 'Scan to PDF', desc: 'Turn a photo into a clean PDF', tint: NATIVE_FORMAT_PALETTE.pdf.solidHex, onPress: onScan },
-    { icon: 'upload', title: 'Open from device', desc: 'Any office, PDF or archive file', tint: NATIVE_FORMAT_PALETTE.word.solidHex, onPress: onPickFile },
+    { icon: 'camera', title: 'Photos to PDF', desc: 'Capture pages & build a multi-page PDF', tint: NATIVE_FORMAT_PALETTE.pdf.solidHex, onPress: onScan },
+    { icon: 'upload', title: 'Open from device', desc: 'Word, PDF, Slides, Sheets & ZIP', tint: NATIVE_FORMAT_PALETTE.word.solidHex, onPress: onPickFile },
     {
       icon: 'layers',
       title: 'Merge files',
-      desc: 'Combine several files into one PDF',
+      desc: 'Combine multiple docs into one PDF',
       tint: NATIVE_FORMAT_PALETTE.excel.solidHex,
       onPress: () => setMergeIds(files.slice(0, 2).map((f) => f.id)),
     },
     {
       icon: 'refresh-cw',
       title: 'Convert format',
-      desc: 'PDF, Word, Slides and Sheets',
+      desc: 'Switch between PDF, Word, Slides',
       tint: NATIVE_FORMAT_PALETTE.pptx.solidHex,
       onPress: () => setSourceId(source?.id),
     },

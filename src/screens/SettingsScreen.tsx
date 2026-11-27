@@ -20,12 +20,11 @@ interface SettingsScreenProps {
 }
 
 const CAPABILITIES = [
-  { icon: 'hard-drive' as const, title: 'Offline storage', desc: 'Your workspace is saved on this device automatically' },
-  { icon: 'file-text' as const, title: 'Office documents', desc: 'Open and edit Word, Excel and PowerPoint files' },
-  { icon: 'file' as const, title: 'PDF tools', desc: 'Scan, sign, watermark, merge and split pages' },
-  { icon: 'refresh-cw' as const, title: 'Format converter', desc: 'Convert between PDF, Word, Slides and Sheets' },
-  { icon: 'printer' as const, title: 'Print & share', desc: 'Export through the system share sheet' },
-  { icon: 'archive' as const, title: 'Archive inspector', desc: 'Browse ZIP contents and preview code' },
+  { icon: 'wifi-off' as const, title: '100% Offline viewers', desc: 'PDF, Word, Slides & Sheets run on-device with no internet' },
+  { icon: 'camera' as const, title: 'Photo-to-PDF scanner', desc: 'Snap or pick multiple photos to compile enhanced PDFs' },
+  { icon: 'hard-drive' as const, title: 'Auto-saved workspace', desc: 'All edits and imports are stored locally on your device' },
+  { icon: 'refresh-cw' as const, title: 'Format compiler', desc: 'Convert between PDF, Word, Slides and Excel offline' },
+  { icon: 'printer' as const, title: 'Print & share', desc: 'Export real documents via the system share sheet' },
 ];
 
 const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -203,7 +202,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               />
               <View style={{ flex: 1 }}>
                 <Text style={[TYPE.headline, { color: theme.text }]}>Folio</Text>
-                <Text style={[TYPE.caption, { color: theme.muted }]}>Version 3.0 · Universal office suite</Text>
+                <Text style={[TYPE.caption, { color: theme.muted }]}>Version 3.1 · Offline Office Studio</Text>
               </View>
             </View>
             <ListRow icon="film" title="Replay intro" onPress={onReplayIntro} last />

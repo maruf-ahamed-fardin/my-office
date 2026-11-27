@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { UniversalFileItem } from '../../core/file-types';
 import { MONO_FONT, NATIVE_FORMAT_PALETTE } from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
@@ -43,6 +43,17 @@ function WordFirst({ f }: { f: UniversalFileItem }) {
 
 function PdfFirst({ f }: { f: UniversalFileItem }) {
   const p = f.pdfData!.pages[0];
+  if (p?.scanImageUri) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+        <Image
+          source={{ uri: p.scanImageUri }}
+          style={{ width: '100%', height: '100%' }}
+          resizeMode="cover"
+        />
+      </View>
+    );
+  }
   return (
     <View style={{ padding: 52 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#DDD', paddingBottom: 10, marginBottom: 18 }}>
@@ -102,7 +113,7 @@ function SheetFirst({ f }: { f: UniversalFileItem }) {
 function DesignFirst({ f }: { f: UniversalFileItem }) {
   const d = f.canvaData!;
   const bg = d.brandColors[0] || '#18181B';
-  const accent = d.brandColors[1] || '#D9B26A';
+  const accent = d.brandColors[1] || '#2563EB';
   return (
     <View style={{ flex: 1, backgroundColor: bg, padding: 48, justifyContent: 'flex-end' }}>
       <View style={{ position: 'absolute', width: 420, height: 420, borderRadius: 210, right: -120, top: -100, backgroundColor: accent + '66' }} />

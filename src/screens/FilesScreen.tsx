@@ -89,7 +89,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
   focusSearch,
 }) => {
   const theme = useTheme();
-  const { isPhone, gutter } = useLayout();
+  const { isPhone, isCompact, gutter } = useLayout();
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [query, setQuery] = useState('');
   const [sortOpen, setSortOpen] = useState(false);
@@ -131,18 +131,18 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
         }
       />
 
-      <View style={{ flexDirection: 'row', gap: SPACE.md, alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', gap: SPACE.sm, alignItems: 'center' }}>
         <SearchBar
           value={query}
           onChangeText={setQuery}
-          placeholder="Search by name or type"
+          placeholder="Search files…"
           autoFocus={focusSearch}
-          style={{ flex: 1 }}
+          style={{ flex: 1, minWidth: 0 }}
         />
         <Segmented
           value={layoutMode}
           onChange={onChangeLayout}
-          style={{ width: isPhone ? 96 : 200 }}
+          style={{ width: isCompact ? 80 : isPhone ? 92 : 196, flexShrink: 0 }}
           options={
             isPhone
               ? [
