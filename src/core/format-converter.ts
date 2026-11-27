@@ -5,11 +5,13 @@ import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import {
   ExcelSheetData,
+  PdfDocumentData,
   PptxSlideData,
+  ScanFilterPreset,
   UniversalFileItem,
   WordDocumentData,
-  PdfDocumentData,
 } from './file-types';
+import { readFileBase64 } from './original-file';
 
 export type ConvertibleTargetFormat = 'pdf' | 'word' | 'pptx' | 'excel';
 
@@ -711,13 +713,115 @@ export function splitPdfSinglePage(
   };
 }
 
+function cssFilterForScan(filter?: ScanFilterPreset): string {
+  switch (filter) {
+    case 'magic':
+      return 'contrast(1.22) brightness(1.05) saturate(1.16)';
+    case 'bw':
+      return 'grayscale(1) contrast(1.65) brightness(1.08)';
+    case 'grayscale':
+      return 'grayscale(1) contrast(1.12)';
+    default:
+      return 'none';
+  }
+}
+
+async function resolveEmbeddableImageSrc(uri: string): Promise<string> {
+  if (uri.startsWith('data:')) return uri;
+  try {
+    const b64 = await readFileBase64(uri);
+    const mime = uri.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    return `data:${mime};base64,${b64}`;
+  } catch {
+    return uri;
+  }
+}
+
 /**
  * Generates an executive PDF document using expo-print.
+ * Supports multi-page camera/gallery scanned image PDFs as well as structured Office documents.
  */
 export async function generatePdfFileUri(item: UniversalFileItem): Promise<string> {
-  const extracted = extractSourceTextBlocks(item);
   const watermarkText = item.pdfData?.watermark || '';
-  const firstScanImg = item.pdfData?.pages.find((p) => p.scanImageUri)?.scanImageUri;
+  const pdfPages = item.pdfData?.pages || [];
+  const hasScannedImages = pdfPages.some((p) => Boolean(p.scanImageUri));
+
+  if (item.category === 'pdf' && hasScannedImages) {
+    const isFullBleed = item.pdfData?.scanLayout === 'full';
+    const resolvedPages = await Promise.all(
+      pdfPages.map(async (p) => ({
+        ...p,
+        embedSrc: p.scanImageUri ? await resolveEmbeddableImageSrc(p.scanImageUri) : '',
+      }))
+    );
+
+    const scanPagesHtml = resolvedPages
+      .map((p, idx) => {
+        const filterCss = cssFilterForScan(p.scanFilter);
+        const rot = p.scanRotation ? `transform: rotate(${p.scanRotation}deg);` : '';
+        const userClauses = (p.clauses || []).filter(
+          (c) =>
+            c.text &&
+            !c.text.includes('Tap Edit to add a transcription') &&
+            !c.text.includes('Captured optical document image')
+        );
+        return `
+      <div class="scan-page ${idx < resolvedPages.length - 1 ? 'page-break' : ''}">
+        ${
+          p.embedSrc
+            ? `<div class="scan-img-wrap">
+                 <img class="scan-photo" src="${escapeXml(p.embedSrc)}" style="filter: ${filterCss}; ${rot}" />
+               </div>`
+            : ''
+        }
+        ${
+          userClauses.length
+            ? `<div class="scan-notes">
+                 ${p.title ? `<div class="scan-note-title">${escapeXml(p.title)}</div>` : ''}
+                 ${userClauses
+                   .map(
+                     (c) =>
+                       `<p>${c.heading ? `<strong>${escapeXml(c.heading)}:</strong> ` : ''}${escapeXml(c.text)}</p>`
+                   )
+                   .join('')}
+               </div>`
+            : ''
+        }
+        ${!isFullBleed ? `<div class="scan-footer">${idx + 1} / ${resolvedPages.length}</div>` : ''}
+      </div>`;
+      })
+      .join('');
+
+    const scanHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    @page { size: A4; margin: ${isFullBleed ? '0' : '12mm'}; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; background: #ffffff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0F172A; }
+    .watermark { position: fixed; top: 44%; left: 10%; right: 10%; text-align: center; transform: rotate(-32deg); font-size: 64px; font-weight: 800; color: rgba(225, 29, 72, 0.08); letter-spacing: 6px; pointer-events: none; text-transform: uppercase; z-index: 9; }
+    .scan-page { position: relative; width: 100%; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: ${isFullBleed ? '0' : '8px'}; }
+    .page-break { page-break-after: always; }
+    .scan-img-wrap { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .scan-photo { max-width: 100%; max-height: ${isFullBleed ? '100vh' : '90vh'}; width: auto; height: auto; object-fit: contain; display: block; border-radius: ${isFullBleed ? '0' : '4px'}; }
+    .scan-notes { width: 100%; margin-top: 10px; padding-top: 8px; border-top: 1px solid #E2E8F0; font-size: 11px; color: #334155; }
+    .scan-note-title { font-weight: 700; margin-bottom: 4px; color: #0F172A; }
+    .scan-notes p { margin: 0 0 4px 0; }
+    .scan-footer { margin-top: 6px; font-size: 10px; color: #64748B; text-align: center; }
+  </style>
+</head>
+<body>
+  ${watermarkText ? `<div class="watermark">${escapeXml(watermarkText)}</div>` : ''}
+  ${scanPagesHtml}
+</body>
+</html>`;
+
+    const printResult = await Print.printToFileAsync({ html: scanHtml });
+    return printResult.uri;
+  }
+
+  const extracted = extractSourceTextBlocks(item);
 
   const html = `
 <!DOCTYPE html>
@@ -725,9 +829,10 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
 <head>
   <meta charset="utf-8">
   <style>
+    @page { size: A4; margin: 20mm 18mm; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      padding: 40px;
+      padding: 8px;
       color: #0F172A;
       background: #FFFFFF;
       line-height: 1.6;
@@ -736,10 +841,12 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
     .watermark {
       position: fixed;
       top: 42%;
-      left: 12%;
-      transform: rotate(-28deg);
-      font-size: 68px;
-      font-weight: 900;
+      left: 10%;
+      right: 10%;
+      text-align: center;
+      transform: rotate(-30deg);
+      font-size: 64px;
+      font-weight: 800;
       color: rgba(225, 29, 72, 0.08);
       letter-spacing: 6px;
       pointer-events: none;
@@ -747,38 +854,46 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
       text-transform: uppercase;
     }
     .header {
-      border-bottom: 2px solid #E2E8F0;
-      padding-bottom: 16px;
-      margin-bottom: 24px;
+      border-bottom: 1.5px solid #E2E8F0;
+      padding-bottom: 14px;
+      margin-bottom: 22px;
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-end;
+      gap: 16px;
     }
     .title {
-      font-size: 26px;
+      font-size: 24px;
       font-weight: 800;
       color: #0F172A;
+      letter-spacing: -0.3px;
       margin: 0;
     }
+    .subtitle {
+      margin: 4px 0 0 0;
+      font-size: 12px;
+      color: #64748B;
+    }
     .badge {
-      background: #EFF6FF;
-      color: #2563EB;
-      font-size: 11px;
+      background: #F1F5F9;
+      color: #334155;
+      font-size: 10.5px;
       font-weight: 700;
       padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid #BFDBFE;
+      border-radius: 6px;
+      border: 1px solid #CBD5E1;
+      white-space: nowrap;
     }
     .section-title {
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 700;
       color: #1E293B;
-      margin-top: 24px;
+      margin-top: 22px;
       margin-bottom: 8px;
     }
     p {
-      margin: 0 0 12px 0;
-      font-size: 14px;
+      margin: 0 0 11px 0;
+      font-size: 13.5px;
       color: #334155;
     }
     table {
@@ -786,49 +901,37 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
       border-collapse: collapse;
       margin-top: 16px;
       margin-bottom: 24px;
-      font-size: 13px;
+      font-size: 12.5px;
     }
     th {
       background: #F8FAFC;
-      border: 1px solid #E2E8F0;
-      padding: 8px 12px;
+      border: 1px solid #CBD5E1;
+      padding: 8px 10px;
       text-align: left;
       font-weight: 700;
-      color: #475569;
+      color: #0F172A;
     }
     td {
       border: 1px solid #E2E8F0;
-      padding: 8px 12px;
+      padding: 7px 10px;
       color: #334155;
     }
-    .scan-img {
-      max-width: 100%;
-      max-height: 460px;
-      border-radius: 8px;
-      border: 1px solid #CBD5E1;
-      margin: 12px 0;
-      display: block;
+    .sig-box {
+      margin-top: 32px;
+      padding-top: 14px;
+      border-top: 1px solid #CBD5E1;
+      width: 240px;
     }
-    .cam-stamp {
-      margin-top: 40px;
-      padding: 16px;
-      background: #F0FDF4;
-      border: 1px solid #BBF7D0;
-      border-radius: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    .sig-name {
+      font-size: 18px;
+      font-style: italic;
+      font-weight: 600;
+      color: #0F172A;
+      margin-bottom: 2px;
     }
-    .stamp-title {
-      font-size: 11px;
-      font-weight: 800;
-      color: #166534;
-      letter-spacing: 0.5px;
-    }
-    .stamp-hash {
-      font-size: 10px;
-      color: #15803D;
-      font-family: monospace;
+    .sig-meta {
+      font-size: 10.5px;
+      color: #64748B;
     }
   </style>
 </head>
@@ -837,14 +940,10 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
   <div class="header">
     <div>
       <h1 class="title">${escapeXml(extracted.title)}</h1>
-      <p style="margin: 4px 0 0 0; font-size: 12px; color: #64748B;">Source: ${escapeXml(
-        item.name
-      )} • Compiled via Folio Document Engine</p>
+      <p class="subtitle">${escapeXml(item.name)}</p>
     </div>
-    <div class="badge">${watermarkText ? escapeXml(watermarkText) : 'CAMSCANNER HD 300 DPI'}</div>
+    ${watermarkText ? `<div class="badge">${escapeXml(watermarkText)}</div>` : ''}
   </div>
-
-  ${firstScanImg ? `<img class="scan-img" src="${firstScanImg}" alt="Scanned Document" />` : ''}
 
   ${extracted.blocks
     .map(
@@ -865,7 +964,7 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
     </thead>
     <tbody>
       ${extracted.tableRows
-        .slice(1, 8)
+        .slice(1, 20)
         .map((r) => `<tr>${r.map((c) => `<td>${escapeXml(c)}</td>`).join('')}</tr>`)
         .join('')}
     </tbody>
@@ -873,13 +972,16 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
       : ''
   }
 
-  <div class="cam-stamp">
-    <div>
-      <div class="stamp-title">FOLIO CAMSCANNER PRO • CRYPTOGRAPHICALLY VERIFIED</div>
-      <div class="stamp-hash">SHA-256: e49b12c8a0f3...91d7b64e • 300 DPI VECTOR EXPORT</div>
-    </div>
-    <div style="font-weight: 800; color: #166534; font-size: 13px;">✔ SEAL VALID</div>
-  </div>
+  ${
+    item.pdfData?.isSigned && item.pdfData.signerName
+      ? `<div class="sig-box">
+           <div class="sig-name">${escapeXml(item.pdfData.signerName)}</div>
+           <div class="sig-meta">Signed digitally${
+             item.pdfData.signatureHash ? ` · ${escapeXml(item.pdfData.signatureHash)}` : ''
+           }</div>
+         </div>`
+      : ''
+  }
 </body>
 </html>`;
 

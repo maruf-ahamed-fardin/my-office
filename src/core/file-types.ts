@@ -42,6 +42,9 @@ export interface ExcelSheetData {
   summaryMetrics?: { label: string; value: string; delta: string; positive: boolean }[];
 }
 
+export type ScanFilterPreset = 'original' | 'magic' | 'bw' | 'grayscale';
+export type ScanPageLayout = 'a4' | 'full';
+
 export interface PdfDocumentData {
   objectUrl?: string;
   /** Where the editable text came from: a quick byte scan, the pdf.js renderer, or the user */
@@ -52,10 +55,13 @@ export interface PdfDocumentData {
   signerName?: string;
   signatureHash?: string;
   watermark?: string;
+  scanLayout?: ScanPageLayout;
   pages: {
     pageNumber: number;
     title: string;
     scanImageUri?: string;
+    scanRotation?: number;
+    scanFilter?: ScanFilterPreset;
     clauses: { heading: string; text: string; highlighted?: string }[];
     keyTerms?: { label: string; value: string }[];
   }[];
