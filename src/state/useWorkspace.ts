@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
-import { touchFile, UniversalFileItem } from '../core/file-types';
+import {
+  ScanFilterPreset,
+  ScanPageLayout,
+  touchFile,
+  UniversalFileItem,
+} from '../core/file-types';
 import { SAMPLE_WORKSPACE_FILES } from '../core/sample-files';
 import { parsePickedMobileAsset } from '../core/native-parser';
 import {
@@ -17,7 +22,7 @@ import {
 } from '../core/persistence';
 import { DocumentTemplateSpec } from '../core/templates';
 import { haptic } from '../core/haptics';
-import { deleteImportedFile } from '../core/original-file';
+import { deleteImportedFile, persistImportedFile } from '../core/original-file';
 
 export interface ToastAction {
   label: string;
@@ -336,6 +341,104 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     }
   };
 
+  const createScannedPdf = async (opts: {
+    title: string;
+    pages: {
+      id: string;
+      uri: string;
+      name: string;
+      rotation: number;
+      filter: ScanFilterPreset;
+      sizeBytes?: number;
+    }[];
+    layout: ScanPageLayout;
+    exportImmediately?: boolean;
+  }) => {
+    if (!opts.pages.length) return;
+    const now = Date.now();
+    const stamp = Math.floor(100 + Math.random() * 900);
+    const baseTitle = (opts.title || `Scan ${stamp}`).replace(/\.pdf$/i, '').trim() || `Scan ${stamp}`;
+    const fileName = `${baseTitle}.pdf`;
+    const id = `scan-pdf-${now}`;
+
+    const totalBytes = opts.pages.reduce(
+      (sum, pg) => sum + (pg.sizeBytes || 184320),
+      0
+    );
+    const sizeFormatted =
+      totalBytes > 1048576
+        ? `${(totalBytes / 1048576).toFixed(2)} MB`
+        : `${Math.max(1, totalBytes / 1024).toFixed(1)} KB`;
+
+    const persistedPages = await Promise.all(
+      opts.pages.map(async (pg, idx) => {
+        let safeUri = pg.uri;
+        try {
+          safeUri = await persistImportedFile(
+            pg.uri,
+            pg.name || `scan-page-${idx + 1}.jpg`,
+            `${id}-p${idx + 1}`
+          );
+        } catch {
+          safeUri = pg.uri;
+        }
+        return {
+          pageNumber: idx + 1,
+          title:
+            opts.pages.length === 1
+              ? baseTitle
+              : `${baseTitle} — Page ${idx + 1}`,
+          scanImageUri: safeUri,
+          scanRotation: pg.rotation,
+          scanFilter: pg.filter,
+          keyTerms: [
+            { label: 'Source', value: pg.name || `Page ${idx + 1}` },
+            { label: 'Enhancement', value: pg.filter },
+          ],
+          clauses: [
+            {
+              heading: `Page ${idx + 1}`,
+              text: 'Tap Edit to add a transcription or notes before exporting to PDF or Word.',
+            },
+          ],
+        };
+      })
+    );
+
+    const scanned: UniversalFileItem = {
+      id,
+      name: fileName,
+      extension: 'PDF',
+      category: 'pdf',
+      sizeFormatted,
+      sizeBytes: totalBytes,
+      updatedAt: 'Scanned just now',
+      source: 'Device Upload',
+      starred: false,
+      openLatencyMs: 16,
+      subtitle: `${persistedPages.length} ${persistedPages.length === 1 ? 'page' : 'pages'} · Scanned PDF`,
+      pdfData: {
+        docId: `SCAN-${stamp}`,
+        pageCount: persistedPages.length,
+        isSigned: false,
+        signerName: '',
+        signatureHash: '7f92c10e...39a81d44',
+        scanLayout: opts.layout,
+        pages: persistedPages,
+      },
+    };
+
+    addAndOpen(
+      scanned,
+      `Created ${fileName} (${persistedPages.length} ${persistedPages.length === 1 ? 'page' : 'pages'})`
+    );
+
+    if (opts.exportImmediately) {
+      const res = await exportAndShareConvertedFile(scanned, 'pdf');
+      notify(res.message, res.success ? 'success' : 'error');
+    }
+  };
+
   const fromTemplate = (tpl: DocumentTemplateSpec) => {
     addAndOpen(tpl.buildFile(), `${tpl.title} created`);
   };
@@ -497,6 +600,7 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     createNew,
     pickFile,
     scanImage,
+    createScannedPdf,
     fromTemplate,
     mergeToPdf,
     splitPage,

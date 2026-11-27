@@ -38,6 +38,7 @@ import { PreloaderSplash } from './src/components/layout/PreloaderSplash';
 import { BottomTabBar, NavTabId, TAB_BAR_HEIGHT } from './src/components/layout/BottomTabBar';
 import { SideNav } from './src/components/layout/SideNav';
 import { UniversalViewerStage } from './src/components/engines/UniversalViewerStage';
+import { PhotoToPdfStudio } from './src/components/scanner/PhotoToPdfStudio';
 import { BottomSheet, SheetAction, Toast, ToastState } from './src/components/ui/overlays';
 import { Button, Overline, TextField } from './src/components/ui/primitives';
 import { DocScrollProvider, useDocScrollController } from './src/components/document/DocScroll';
@@ -182,12 +183,14 @@ function Root() {
     onOpen: () => {
       setEditorOpen(true);
       setCreateOpen(false);
+      setScanOpen(false);
       setMoreFile(null);
     },
   });
 
   /* ---------------- Sheets ---------------- */
   const [createOpen, setCreateOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [moreFile, setMoreFile] = useState<UniversalFileItem | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [renameTarget, setRenameTarget] = useState<UniversalFileItem | null>(null);
@@ -233,6 +236,7 @@ function Root() {
   // Android hardware back: close sheets → close editor → go home
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (scanOpen) return setScanOpen(false), true;
       if (createOpen) return setCreateOpen(false), true;
       if (moreFile) return setMoreFile(null), true;
       if (confirmReset) return setConfirmReset(false), true;
@@ -243,7 +247,7 @@ function Root() {
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [createOpen, moreFile, confirmReset, renameTarget, editorOpen, activeTab]);
+  }, [scanOpen, createOpen, moreFile, confirmReset, renameTarget, editorOpen, activeTab]);
 
   const closeSheetsThen = (fn: () => void) => {
     setCreateOpen(false);
@@ -295,7 +299,7 @@ function Root() {
             onConvert={ws.convert}
             onConvertAndExport={ws.convertAndExport}
             onMerge={ws.mergeToPdf}
-            onScan={ws.scanImage}
+            onScan={() => setScanOpen(true)}
             onPickFile={ws.pickFile}
             onImportDesign={ws.importDesignUrl}
           />
@@ -326,7 +330,7 @@ function Root() {
             onMore={setMoreFile}
             onToggleStar={ws.toggleStar}
             onPickFile={ws.pickFile}
-            onScan={ws.scanImage}
+            onScan={() => setScanOpen(true)}
             onNew={openCreate}
             onOpenTools={() => goTab('tools')}
             onTemplate={ws.fromTemplate}
@@ -438,11 +442,11 @@ function Root() {
         <View style={{ flexDirection: 'row', gap: SPACE.sm, paddingHorizontal: SPACE.sm, marginBottom: SPACE.md }}>
           <Button label="Open file" icon="folder-plus" flex onPress={() => closeSheetsThen(ws.pickFile)} />
           <Button
-            label="Scan"
+            label="Scan PDF"
             icon="camera"
             variant="secondary"
             flex
-            onPress={() => closeSheetsThen(ws.scanImage)}
+            onPress={() => closeSheetsThen(() => setScanOpen(true))}
           />
         </View>
         <Overline style={{ paddingHorizontal: SPACE.md, marginTop: SPACE.sm, marginBottom: SPACE.xs }}>
@@ -607,6 +611,13 @@ function Root() {
           </View>
         </View>
       </BottomSheet>
+
+      <PhotoToPdfStudio
+        visible={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onCreatePdf={ws.createScannedPdf}
+        onNotify={notify}
+      />
 
       <PreloaderSplash visible={showSplash} onComplete={() => setShowSplash(false)} />
     </ThemeProvider>
