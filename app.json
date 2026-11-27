@@ -2,7 +2,7 @@
   "expo": {
     "name": "Folio — Universal File & Office Engine",
     "slug": "folio-universal-office",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,13 +12,21 @@
     },
     "android": {
       "package": "com.folio.universaloffice",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#16140F"
+        "backgroundColor": "#0B0D12"
       }
     },
     "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Folio to select photos to scan and build multi-page PDF documents.",
+          "cameraPermission": "Allow Folio to use the camera to scan documents into PDF files.",
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-build-properties",
         {
