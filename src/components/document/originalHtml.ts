@@ -1,48 +1,104 @@
 import { OriginalKind } from '../../core/original-file';
+import pdfjsSource from '../../vendor/renderers/pdfjs';
+import pdfWorkerSource from '../../vendor/renderers/pdfWorker';
+import jszipSource from '../../vendor/renderers/jszip';
+import docxPreviewSource from '../../vendor/renderers/docxPreview';
+import pptxPreviewSource from '../../vendor/renderers/pptxPreview';
 
 /*
- * Self-contained HTML that renders the user's ORIGINAL file inside a WebView /
- * iframe using proven browser renderers:
- *   PDF  → pdf.js 3.11 (canvas per page, lazy rendering)
- *   DOCX → docx-preview 0.3.5 (real Word page layout, page breaks, tables, images)
- *   PPTX → pptx-preview 1.0.7 (slides as rendered by the deck)
- * The host injects the file as base64 via window.__loadDoc(b64).
- * Messages back: {type:'ready', pages} | {type:'page', current, total} | {type:'error', message}
+ * Self-contained offline HTML renderer for PDF, DOCX and PPTX files.
+ * Zero external network calls: pdf.js 3.11, docx-preview 0.3.5, pptx-preview 1.0.7,
+ * and JSZip are all vendored locally in src/vendor/renderers/.
  */
 
-const LIBS: Record<OriginalKind, string[]> = {
-  pdf: ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'],
-  docx: [
-    'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
-    'https://cdn.jsdelivr.net/npm/docx-preview@0.3.5/dist/docx-preview.min.js',
-  ],
-  pptx: ['https://cdn.jsdelivr.net/npm/pptx-preview@1.0.7/dist/pptx-preview.umd.js'],
-};
+function buildOfflineScripts(kind: OriginalKind): string {
+  if (kind === 'pdf') {
+    return (
+      `<script>\n${pdfjsSource}\n</script>\n` +
+      `<script>\nwindow.__PDF_WORKER_SRC = ${JSON.stringify(pdfWorkerSource)};\n</script>`
+    );
+  }
+  if (kind === 'docx') {
+    return (
+      `<script>\n${jszipSource}\n</script>\n` +
+      `<script>\n${docxPreviewSource}\n</script>`
+    );
+  }
+  return (
+    `<script>\n${jszipSource}\n</script>\n` +
+    `<script>\n${pptxPreviewSource}\n</script>`
+  );
+}
 
 export function buildOriginalHtml(kind: OriginalKind, canvasBg: string): string {
-  const scripts = LIBS[kind].map((src) => `<script src="${src}" onerror="__fail('offline')"></script>`).join('\n');
+  const scripts = buildOfflineScripts(kind);
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=5, user-scalable=yes" />
 <style>
-  html, body { margin: 0; padding: 0; background: ${canvasBg}; -webkit-text-size-adjust: 100%; }
-  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
-  #root { padding: 14px 12px 80px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  .page { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 6px 18px rgba(0,0,0,.16); position: relative; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: ${canvasBg};
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #viewport {
+    width: 100%;
+    overflow-x: auto;
+    padding: 18px 12px 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  #root {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    transform-origin: top center;
+  }
+  .page {
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14), 0 10px 28px rgba(15, 23, 42, 0.16);
+    border-radius: 2px;
+    position: relative;
+    overflow: hidden;
+  }
   .page canvas { display: block; width: 100%; height: 100%; }
-  /* docx-preview overrides: real pages on our canvas */
-  .docx-wrapper { background: transparent !important; padding: 0 !important; display: flex; flex-direction: column; align-items: center; }
-  .docx-wrapper > section.docx { box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 6px 18px rgba(0,0,0,.16) !important; margin: 0 0 14px 0 !important; }
-  .pptx-preview-wrapper { height: auto !important; overflow: visible !important; background: transparent !important; }
-  .pptx-preview-slide-wrapper { margin: 0 auto 14px !important; box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 6px 18px rgba(0,0,0,.16); }
-  #pill { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: rgba(18,18,16,.88); color: #fff;
-          font: 700 13px/1 -apple-system, Roboto, sans-serif; padding: 11px 16px; border-radius: 999px; display: none;
-          box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+  /* docx-preview overrides: crisp Word / Google Docs desktop print pages */
+  .docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .docx-wrapper > section.docx {
+    background: #ffffff !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14), 0 10px 28px rgba(15, 23, 42, 0.16) !important;
+    border-radius: 2px !important;
+    margin: 0 0 16px 0 !important;
+    color: #111827 !important;
+  }
+  /* pptx-preview overrides */
+  .pptx-preview-wrapper {
+    height: auto !important;
+    overflow: visible !important;
+    background: transparent !important;
+  }
+  .pptx-preview-slide-wrapper {
+    margin: 0 auto 16px !important;
+    border-radius: 4px !important;
+    overflow: hidden !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14), 0 10px 28px rgba(15, 23, 42, 0.16);
+  }
 </style>
 </head><body>
-<div id="root"></div>
-<div id="pill"></div>
+<div id="viewport"><div id="root"></div></div>
 <script>
   function post(msg) {
     var s = JSON.stringify(msg);
@@ -50,44 +106,96 @@ export function buildOriginalHtml(kind: OriginalKind, canvasBg: string): string 
     else if (window.parent && window.parent !== window) window.parent.postMessage(s, '*');
   }
   var failed = false;
-  function __fail(m) { if (failed) return; failed = true; post({ type: 'error', message: String(m) }); }
+  function __fail(m) {
+    if (failed) return;
+    failed = true;
+    post({ type: 'error', message: String(m) });
+  }
   window.onerror = function (m) { __fail(m); };
+
   function b64ToBytes(b64) {
     var bin = atob(b64), len = bin.length, out = new Uint8Array(len);
     for (var i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  // Floating page counter driven by scroll position
+
+  var KIND = '${kind}';
+  var root = document.getElementById('root');
   var pageEls = [];
+  var currentZoom = 1;
+  var activePageIdx = 0;
+
+  var baseAvail = function () {
+    return Math.max(240, Math.min(820, window.innerWidth - 28));
+  };
+
   function trackPages(els) {
     pageEls = els;
-    var pill = document.getElementById('pill');
-    if (els.length < 2) return;
-    pill.style.display = 'block';
     function update() {
+      if (!pageEls.length) return;
       var probe = window.innerHeight * 0.35, cur = 0;
-      for (var i = 0; i < pageEls.length; i++) if (pageEls[i].getBoundingClientRect().top <= probe) cur = i;
-      pill.textContent = (cur + 1) + ' / ' + pageEls.length;
+      for (var i = 0; i < pageEls.length; i++) {
+        if (pageEls[i].getBoundingClientRect().top <= probe) cur = i;
+      }
+      if (cur !== activePageIdx) {
+        activePageIdx = cur;
+        post({ type: 'page', current: cur, total: pageEls.length });
+      }
     }
     window.addEventListener('scroll', update, { passive: true });
     update();
   }
+
+  window.__jumpPage = function (idx) {
+    if (!pageEls.length) return;
+    var target = pageEls[Math.max(0, Math.min(pageEls.length - 1, idx))];
+    if (target && target.scrollIntoView) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  window.__setZoom = function (z) {
+    currentZoom = Math.max(0.75, Math.min(2.25, Number(z) || 1));
+    if (KIND === 'docx' && window.__docxBaseWidth) {
+      var host = root.firstElementChild;
+      if (host) {
+        var fitScale = Math.min(1, baseAvail() / window.__docxBaseWidth);
+        host.style.zoom = fitScale * currentZoom;
+      }
+    } else {
+      root.style.zoom = currentZoom;
+    }
+  };
 </script>
 ${scripts}
 <script>
-  var KIND = '${kind}';
-  var root = document.getElementById('root');
-  var avail = function () { return Math.max(200, window.innerWidth - 24); };
+  function configureOfflinePdfWorker() {
+    try {
+      if (window.__PDF_WORKER_SRC) {
+        var blob = new Blob([window.__PDF_WORKER_SRC], { type: 'application/javascript' });
+        pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
 
   async function renderPdf(bytes) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    var pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+    var hasWorker = configureOfflinePdfWorker();
+    var docParams = hasWorker ? { data: bytes } : { data: bytes, disableWorker: true };
+    var pdf;
+    try {
+      pdf = await pdfjsLib.getDocument(docParams).promise;
+    } catch (workerErr) {
+      pdf = await pdfjsLib.getDocument({ data: bytes, disableWorker: true }).promise;
+    }
     var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    var availW = baseAvail();
     var els = [];
     for (var n = 1; n <= pdf.numPages; n++) {
       var page = await pdf.getPage(n);
       var base = page.getViewport({ scale: 1 });
-      var cssScale = avail() / base.width;
+      var cssScale = availW / base.width;
       var div = document.createElement('div');
       div.className = 'page';
       div.style.width = Math.floor(base.width * cssScale) + 'px';
@@ -100,12 +208,14 @@ ${scripts}
     var rendered = {};
     async function draw(div) {
       var n = +div.dataset.n;
-      if (rendered[n]) return; rendered[n] = true;
+      if (rendered[n]) return;
+      rendered[n] = true;
       var page = await pdf.getPage(n);
       var base = page.getViewport({ scale: 1 });
-      var vp = page.getViewport({ scale: (avail() / base.width) * dpr });
+      var vp = page.getViewport({ scale: (availW / base.width) * dpr });
       var c = document.createElement('canvas');
-      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.width = Math.floor(vp.width);
+      c.height = Math.floor(vp.height);
       div.appendChild(c);
       await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
     }
@@ -117,8 +227,6 @@ ${scripts}
     extractPdfText(pdf);
   }
 
-  // Exact per-page text for the app's editable view: lines from text positions,
-  // paragraphs from line spacing / font-size changes. Sent once, in the background.
   function extractPdfText(pdf) {
     (async function () {
       var out = [], budget = 600000, max = Math.min(pdf.numPages, 150);
@@ -138,7 +246,6 @@ ${scripts}
         });
         if (cur) lines.push(cur);
         lines = lines.filter(function (l) { return l.text.trim(); });
-        // Line spacing = the tighter gaps (paragraph spacing adds to it)
         var gaps = [];
         for (var i = 1; i < lines.length; i++) { var d = lines[i - 1].y - lines[i].y; if (d > 0) gaps.push(d); }
         gaps.sort(function (a, b) { return a - b; });
@@ -150,7 +257,6 @@ ${scripts}
           var t = l.text.trim().split(' ').filter(Boolean).join(' ');
           var prev = lines[i - 1];
           var gap = prev ? prev.y - l.y : 0;
-          // A line that stops well short of the right edge ends its paragraph
           var prevShort = prev && right && (right - prev.x1) > Math.max(24, (right - prev.x0) * 0.15);
           var fresh = !p || gap <= 0 || (typical && gap > typical * 1.3) || Math.abs(l.h - p.size) > 1.2 || prevShort;
           if (fresh) { if (p) paras.push(p); p = { text: t, size: Math.round(l.h * 10) / 10 }; }
@@ -168,20 +274,26 @@ ${scripts}
     var host = document.createElement('div');
     root.appendChild(host);
     await docx.renderAsync(bytes.buffer, host, null, {
-      className: 'docx', inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false,
-      experimental: true, useBase64URL: true, renderHeaders: true, renderFooters: true, renderFootnotes: true,
+      className: 'docx',
+      inWrapper: true,
+      breakPages: true,
+      ignoreLastRenderedPageBreak: false,
+      experimental: true,
+      useBase64URL: true,
+      renderHeaders: true,
+      renderFooters: true,
+      renderFootnotes: true,
     });
     paginateDocx(host);
     var pages = host.querySelectorAll('section.docx');
     var widest = 0;
     pages.forEach(function (p) { widest = Math.max(widest, p.offsetWidth); });
-    if (widest > 0) host.style.zoom = Math.min(1, avail() / widest);
-    post({ type: 'ready', pages: pages.length });
+    window.__docxBaseWidth = widest || 794;
+    if (widest > 0) host.style.zoom = Math.min(1, baseAvail() / widest) * currentZoom;
+    post({ type: 'ready', pages: pages.length || 1 });
     trackPages(Array.prototype.slice.call(pages));
   }
 
-  // docx-preview only breaks pages at explicit breaks; Word paginates by height.
-  // Split any overflowing page into real page-sized sections.
   function paginateDocx(host) {
     var guard = 0;
     var queue = Array.prototype.slice.call(host.querySelectorAll('section.docx'));
@@ -208,7 +320,7 @@ ${scripts}
   }
 
   async function renderPptx(bytes) {
-    var w = avail();
+    var w = baseAvail();
     var host = document.createElement('div');
     host.id = 'pptx';
     root.appendChild(host);
@@ -218,7 +330,7 @@ ${scripts}
       var slides = host.querySelectorAll('.pptx-preview-slide-wrapper');
       post({ type: 'ready', pages: slides.length || 1 });
       if (slides.length) trackPages(Array.prototype.slice.call(slides));
-    }, 300);
+    }, 280);
   }
 
   window.__loadDoc = function (b64) {
