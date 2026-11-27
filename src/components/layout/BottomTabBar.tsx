@@ -1,9 +1,9 @@
 import React from 'react';
 import { Animated, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeContext';
+import { useLayout } from '../../theme/useLayout';
 import { elevation, RADIUS } from '../../theme/theme';
 import { FeatherName, Touchable } from '../ui/primitives';
 import { useSpringToggle } from '../ui/motion';
@@ -17,8 +17,7 @@ export const NAV_ITEMS: { id: NavTabId; label: string; icon: FeatherName }[] = [
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
-/** Visual height of the bar (excluding safe-area inset) — used to pad content */
-export const TAB_BAR_HEIGHT = 68;
+export const TAB_BAR_HEIGHT = 64;
 
 interface BottomTabBarProps {
   activeTab: NavTabId;
@@ -29,8 +28,9 @@ interface BottomTabBarProps {
 const TabButton: React.FC<{
   item: (typeof NAV_ITEMS)[number];
   active: boolean;
+  compact: boolean;
   onPress: () => void;
-}> = ({ item, active, onPress }) => {
+}> = ({ item, active, compact, onPress }) => {
   const theme = useTheme();
   const on = useSpringToggle(active);
   return (
@@ -42,9 +42,9 @@ const TabButton: React.FC<{
       accessibilityRole="tab"
       accessibilityLabel={item.label}
       accessibilityState={{ selected: active }}
-      style={{ flex: 1, alignItems: 'center', justifyContent: 'center', height: TAB_BAR_HEIGHT - 12 }}
+      style={{ flex: 1, alignItems: 'center', justifyContent: 'center', height: TAB_BAR_HEIGHT - 8 }}
     >
-      <View style={{ width: 56, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: compact ? 46 : 52, height: 30, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View
           pointerEvents="none"
           style={{
@@ -56,17 +56,17 @@ const TabButton: React.FC<{
             borderRadius: RADIUS.pill,
             backgroundColor: theme.accentSoft,
             opacity: on,
-            transform: [{ scaleX: on.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }],
+            transform: [{ scaleX: on.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
           }}
         />
-        <Feather name={item.icon} size={20} color={active ? theme.accentText : theme.muted} />
+        <Feather name={item.icon} size={19} color={active ? theme.accentText : theme.muted} />
       </View>
       <Text
         numberOfLines={1}
         style={{
-          marginTop: 3,
-          fontSize: 11.5,
-          fontWeight: active ? '700' : '600',
+          marginTop: 2,
+          fontSize: compact ? 10.5 : 11,
+          fontWeight: active ? '700' : '500',
           color: active ? theme.text : theme.muted,
         }}
       >
@@ -78,6 +78,7 @@ const TabButton: React.FC<{
 
 export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectTab, onCreate }) => {
   const theme = useTheme();
+  const { isCompact } = useLayout();
   const insets = useSafeAreaInsets();
 
   const left = NAV_ITEMS.slice(0, 2);
@@ -91,7 +92,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
         left: 0,
         right: 0,
         bottom: 0,
-        paddingHorizontal: 12,
+        paddingHorizontal: isCompact ? 10 : 14,
         paddingBottom: Math.max(insets.bottom, 10),
       }}
     >
@@ -105,44 +106,39 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
             paddingHorizontal: 6,
             backgroundColor: theme.tabBar,
             borderWidth: 1,
-            borderColor: theme.border,
+            borderColor: theme.borderStrong,
           },
-          elevation(theme, 3),
+          elevation(theme, 2),
         ]}
       >
         {left.map((item) => (
           <TabButton
             key={item.id}
             item={item}
+            compact={isCompact}
             active={activeTab === item.id}
             onPress={() => onSelectTab(item.id)}
           />
         ))}
 
-        <View style={{ width: 72, alignItems: 'center' }}>
+        <View style={{ width: isCompact ? 56 : 64, alignItems: 'center' }}>
           <Touchable
             onPress={onCreate}
             accessibilityRole="button"
             accessibilityLabel="Create or open"
             style={[
               {
-                width: 54,
-                height: 54,
-                borderRadius: 20,
-                overflow: 'hidden',
+                width: isCompact ? 44 : 46,
+                height: isCompact ? 44 : 46,
+                borderRadius: 15,
                 alignItems: 'center',
                 justifyContent: 'center',
+                backgroundColor: theme.primaryBg,
               },
-              { boxShadow: `0px 8px 20px ${theme.glow}` },
+              elevation(theme, 2),
             ]}
           >
-            <LinearGradient
-              colors={theme.gradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-            />
-            <Feather name="plus" size={26} color={theme.onGradient} />
+            <Feather name="plus" size={22} color={theme.primaryText} />
           </Touchable>
         </View>
 
@@ -150,6 +146,7 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
           <TabButton
             key={item.id}
             item={item}
+            compact={isCompact}
             active={activeTab === item.id}
             onPress={() => onSelectTab(item.id)}
           />

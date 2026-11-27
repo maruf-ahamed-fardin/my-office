@@ -94,7 +94,9 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
             paddingRight: visible.action ? 6 : 18,
             paddingVertical: visible.action ? 6 : 12,
             borderRadius: RADIUS.lg,
-            backgroundColor: theme.isDark ? '#2A2823' : '#1A1814',
+            backgroundColor: theme.isDark ? '#1B202C' : '#0F172A',
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.08)',
             opacity: anim,
             transform: [
               { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
@@ -107,7 +109,7 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
         <Feather name={iconName} size={18} color={iconColor} />
         <Text
           numberOfLines={2}
-          style={{ color: '#F5F2EB', fontSize: 14, fontWeight: '600', flexShrink: 1 }}
+          style={{ color: '#F1F4F9', fontSize: 13.5, fontWeight: '600', flexShrink: 1 }}
         >
           {visible.message}
         </Text>
@@ -118,16 +120,16 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
             accessibilityLabel={visible.action.label}
             hitSlop={6}
             style={{
-              height: 36,
-              paddingHorizontal: 14,
+              height: 34,
+              paddingHorizontal: 12,
               marginLeft: 4,
-              borderRadius: RADIUS.md,
+              borderRadius: RADIUS.sm,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: 'rgba(226, 189, 118, 0.14)',
+              backgroundColor: 'rgba(91, 141, 239, 0.22)',
             }}
           >
-            <Text style={{ color: '#E7C688', fontSize: 14, fontWeight: '800', letterSpacing: 0.2 }}>
+            <Text style={{ color: '#93B9FF', fontSize: 13.5, fontWeight: '700', letterSpacing: 0.1 }}>
               {visible.action.label}
             </Text>
           </Touchable>

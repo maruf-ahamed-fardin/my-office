@@ -2,20 +2,15 @@ import { Platform, TextStyle } from 'react-native';
 import { FileCategory } from '../core/file-types';
 
 /* ==========================================================================
-   FOLIO 3.0 DESIGN SYSTEM
-   Colors · Spacing · Radius · Typography · Elevation
+   FOLIO 4.0 DESIGN SYSTEM — SWISS EDITORIAL SLATE & PAPER STUDIO
+   Calibrated surfaces, zero AI-slop glow, harmonious semantic document ink.
    ========================================================================== */
 
 export interface AppThemeColors {
-  /** true for the dark palette — lets components pick contrast-aware tints */
   isDark: boolean;
-  /** App canvas behind everything */
   bg: string;
-  /** Default raised surface (cards, sheets) */
   card: string;
-  /** Secondary / nested surface (inputs, chips, inner panels) */
   cardAlt: string;
-  /** Recessed surface for wells and tracks */
   sunken: string;
   border: string;
   borderStrong: string;
@@ -24,9 +19,7 @@ export interface AppThemeColors {
   muted: string;
   tabBar: string;
   accent: string;
-  /** Low-alpha accent for selected backgrounds */
   accentSoft: string;
-  /** Accent text that stays readable on accentSoft */
   accentText: string;
   primaryBg: string;
   primaryText: string;
@@ -35,13 +28,9 @@ export interface AppThemeColors {
   danger: string;
   dangerSoft: string;
   overlay: string;
-  /** Two-stop brand gradient (hero, logo glow, FAB) */
   gradient: [string, string];
-  /** Text / icon color that sits on top of the gradient */
   onGradient: string;
-  /** Colored glow used under gradient buttons */
   glow: string;
-  /** Shadow color base for boxShadow */
   shadow: string;
 }
 
@@ -66,10 +55,10 @@ export const SPACE = {
 export const RADIUS = {
   xs: 6,
   sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 28,
+  md: 10,
+  lg: 14,
+  xl: 16,
+  xxl: 22,
   pill: 999,
 } as const;
 
@@ -77,23 +66,22 @@ export const RADIUS = {
 export const TAP = 44;
 
 export const TYPE = {
-  display: { fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.9 },
-  title: { fontSize: 24, lineHeight: 30, fontWeight: '800', letterSpacing: -0.6 },
-  headline: { fontSize: 18, lineHeight: 24, fontWeight: '700', letterSpacing: -0.3 },
-  subhead: { fontSize: 15.5, lineHeight: 21, fontWeight: '600', letterSpacing: -0.2 },
-  body: { fontSize: 15, lineHeight: 21, fontWeight: '400', letterSpacing: -0.1 },
-  callout: { fontSize: 14, lineHeight: 19, fontWeight: '500', letterSpacing: -0.1 },
-  caption: { fontSize: 12.5, lineHeight: 17, fontWeight: '500', letterSpacing: 0 },
+  display: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.8 },
+  title: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.5 },
+  headline: { fontSize: 17, lineHeight: 23, fontWeight: '700', letterSpacing: -0.3 },
+  subhead: { fontSize: 15, lineHeight: 20, fontWeight: '600', letterSpacing: -0.15 },
+  body: { fontSize: 14.5, lineHeight: 21, fontWeight: '400', letterSpacing: -0.05 },
+  callout: { fontSize: 13.5, lineHeight: 19, fontWeight: '500', letterSpacing: 0 },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '500', letterSpacing: 0 },
   overline: {
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '700',
-    letterSpacing: 0.9,
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
   },
 } satisfies Record<string, TextStyle>;
 
-/** Kept for legacy components — mirrors the new scale */
 export const UI_METRICS = {
   radius: { xs: RADIUS.xs, sm: RADIUS.sm, md: RADIUS.md, lg: RADIUS.lg },
   controlHeight: { xs: 30, sm: 36, md: 40, lg: 48 },
@@ -101,71 +89,73 @@ export const UI_METRICS = {
 
 export const DARK_SLATE_THEME: AppThemeColors = {
   isDark: true,
-  // Warm graphite — never pure black, never blue-tinted
-  bg: '#0C0C0B',
-  card: '#161614',
-  cardAlt: '#1F1E1B',
-  sunken: '#111110',
-  border: 'rgba(255, 246, 228, 0.07)',
-  borderStrong: 'rgba(255, 246, 228, 0.13)',
-  text: '#F5F2EB',
-  subtext: '#ACA697',
-  muted: '#7A7466',
-  tabBar: 'rgba(25, 24, 22, 0.97)',
-  // Champagne gold signature accent
-  accent: '#D9B26A',
-  accentSoft: 'rgba(217, 178, 106, 0.14)',
-  accentText: '#E7C688',
-  primaryBg: '#E2BD76',
-  primaryText: '#17130B',
-  success: '#45C383',
-  warning: '#E9A23B',
-  danger: '#F05A5A',
-  dangerSoft: 'rgba(240, 90, 90, 0.14)',
-  overlay: 'rgba(5, 5, 4, 0.72)',
-  gradient: ['#F1D697', '#B98A43'],
-  onGradient: '#1A1408',
-  glow: 'rgba(217, 178, 106, 0.32)',
-  shadow: 'rgba(0, 0, 0, 0.6)',
+  bg: '#0B0D12',
+  card: '#13161E',
+  cardAlt: '#1B1F2A',
+  sunken: '#0E1117',
+  border: 'rgba(255, 255, 255, 0.08)',
+  borderStrong: 'rgba(255, 255, 255, 0.16)',
+  text: '#F1F4F9',
+  subtext: '#9FA7B8',
+  muted: '#6E778B',
+  tabBar: 'rgba(19, 22, 30, 0.96)',
+  accent: '#5B8DEF',
+  accentSoft: 'rgba(91, 141, 239, 0.14)',
+  accentText: '#8BB2FF',
+  primaryBg: '#F1F4F9',
+  primaryText: '#0B0D12',
+  success: '#22C57E',
+  warning: '#E69F2C',
+  danger: '#F25C66',
+  dangerSoft: 'rgba(242, 92, 102, 0.14)',
+  overlay: 'rgba(4, 6, 10, 0.72)',
+  gradient: ['#2563EB', '#1D4ED8'],
+  onGradient: '#FFFFFF',
+  glow: 'rgba(0, 0, 0, 0.35)',
+  shadow: 'rgba(0, 0, 0, 0.55)',
 };
 
 export const DAYLIGHT_PAPER_THEME: AppThemeColors = {
   isDark: false,
-  // Warm ivory paper with ink text
-  bg: '#F6F4EF',
+  bg: '#F7F8FA',
   card: '#FFFFFF',
-  cardAlt: '#F1EEE7',
-  sunken: '#E9E5DC',
-  border: 'rgba(40, 32, 16, 0.09)',
-  borderStrong: 'rgba(40, 32, 16, 0.16)',
-  text: '#1A1814',
-  subtext: '#575144',
-  muted: '#888172',
-  tabBar: 'rgba(255, 255, 255, 0.98)',
-  accent: '#A87D2C',
-  accentSoft: 'rgba(168, 125, 44, 0.12)',
-  accentText: '#87621C',
-  primaryBg: '#1A1814',
-  primaryText: '#F7F1E3',
-  success: '#1E8E57',
-  warning: '#B7791F',
-  danger: '#CF3B3B',
-  dangerSoft: 'rgba(207, 59, 59, 0.08)',
-  overlay: 'rgba(26, 24, 20, 0.45)',
-  gradient: ['#E6C784', '#A87D2C'],
-  onGradient: '#1A1408',
-  glow: 'rgba(168, 125, 44, 0.28)',
-  shadow: 'rgba(40, 32, 16, 0.10)',
+  cardAlt: '#F0F2F6',
+  sunken: '#E5E9F0',
+  border: 'rgba(15, 23, 42, 0.08)',
+  borderStrong: 'rgba(15, 23, 42, 0.16)',
+  text: '#0F172A',
+  subtext: '#475569',
+  muted: '#64748B',
+  tabBar: 'rgba(255, 255, 255, 0.97)',
+  accent: '#2563EB',
+  accentSoft: 'rgba(37, 99, 235, 0.09)',
+  accentText: '#1D4ED8',
+  primaryBg: '#0F172A',
+  primaryText: '#FFFFFF',
+  success: '#15803D',
+  warning: '#B45309',
+  danger: '#DC2626',
+  dangerSoft: 'rgba(220, 38, 38, 0.09)',
+  overlay: 'rgba(15, 23, 42, 0.44)',
+  gradient: ['#1E293B', '#0F172A'],
+  onGradient: '#FFFFFF',
+  glow: 'rgba(15, 23, 42, 0.18)',
+  shadow: 'rgba(15, 23, 42, 0.08)',
 };
 
-/** Cross-platform elevation using the RN `boxShadow` style (new architecture + web). */
+/** Subtle architectural surface elevation */
 export function elevation(theme: AppThemeColors, level: 0 | 1 | 2 | 3) {
   if (level === 0) return {};
-  const c = theme.shadow;
   const map = {
-    1: `0px 1px 2px ${c}, 0px 2px 8px ${theme.isDark ? 'rgba(0,0,0,0.25)' : 'rgba(16,24,40,0.04)'}`,
-    2: `0px 4px 12px ${c}, 0px 1px 3px ${theme.isDark ? 'rgba(0,0,0,0.3)' : 'rgba(16,24,40,0.05)'}`,
-    3: `0px 16px 40px ${c}, 0px 4px 12px ${theme.isDark ? 'rgba(0,0,0,0.35)' : 'rgba(16,24,40,0.06)'}`,
+    1: theme.isDark
+      ? '0px 1px 2px rgba(0,0,0,0.32)'
+      : '0px 1px 3px rgba(15,23,42,0.05), 0px 1px 2px rgba(15,23,42,0.03)',
+    2: theme.isDark
+      ? '0px 4px 12px rgba(0,0,0,0.42)'
+      : '0px 4px 12px rgba(15,23,42,0.07), 0px 1px 3px rgba(15,23,42,0.04)',
+    3: theme.isDark
+      ? '0px 12px 32px rgba(0,0,0,0.52)'
+      : '0px 12px 28px rgba(15,23,42,0.10), 0px 2px 6px rgba(15,23,42,0.05)',
   } as const;
   return { boxShadow: map[level] } as const;
 }
@@ -177,7 +167,6 @@ export interface NativeFormatPalette {
   tintBg: string;
   borderHex: string;
   textHex: string;
-  /** Darker, readable tone for light backgrounds */
   inkHex: string;
   iconName:
     | 'file-word-box'
@@ -195,96 +184,96 @@ export const NATIVE_FORMAT_PALETTE: Record<FileCategory, NativeFormatPalette> = 
   word: {
     label: 'Document',
     shortBadge: 'DOCX',
-    solidHex: '#2B6CF6',
-    tintBg: 'rgba(43, 108, 246, 0.14)',
-    borderHex: 'rgba(43, 108, 246, 0.26)',
-    textHex: '#7AA7FF',
-    inkHex: '#1F56D6',
+    solidHex: '#2563EB',
+    tintBg: 'rgba(37, 99, 235, 0.12)',
+    borderHex: 'rgba(37, 99, 235, 0.24)',
+    textHex: '#60A5FA',
+    inkHex: '#1D4ED8',
     iconName: 'file-word-box',
   },
   excel: {
     label: 'Spreadsheet',
     shortBadge: 'XLSX',
-    solidHex: '#12A26A',
-    tintBg: 'rgba(18, 162, 106, 0.14)',
-    borderHex: 'rgba(18, 162, 106, 0.26)',
-    textHex: '#4FD7A0',
-    inkHex: '#0B8456',
+    solidHex: '#059669',
+    tintBg: 'rgba(5, 150, 105, 0.12)',
+    borderHex: 'rgba(5, 150, 105, 0.24)',
+    textHex: '#34D399',
+    inkHex: '#047857',
     iconName: 'file-excel-box',
   },
   pdf: {
     label: 'PDF',
     shortBadge: 'PDF',
-    solidHex: '#F0384F',
-    tintBg: 'rgba(240, 56, 79, 0.14)',
-    borderHex: 'rgba(240, 56, 79, 0.26)',
-    textHex: '#FF7F90',
-    inkHex: '#D21F37',
+    solidHex: '#E11D48',
+    tintBg: 'rgba(225, 29, 72, 0.12)',
+    borderHex: 'rgba(225, 29, 72, 0.24)',
+    textHex: '#FB7185',
+    inkHex: '#BE123C',
     iconName: 'file-pdf-box',
   },
   pptx: {
     label: 'Presentation',
     shortBadge: 'PPTX',
-    solidHex: '#F26B1D',
-    tintBg: 'rgba(242, 107, 29, 0.14)',
-    borderHex: 'rgba(242, 107, 29, 0.26)',
-    textHex: '#FFA066',
-    inkHex: '#D2550E',
+    solidHex: '#EA580C',
+    tintBg: 'rgba(234, 88, 12, 0.12)',
+    borderHex: 'rgba(234, 88, 12, 0.24)',
+    textHex: '#FB923C',
+    inkHex: '#C2410C',
     iconName: 'file-powerpoint-box',
   },
   canva: {
     label: 'Design',
     shortBadge: 'SVG',
-    solidHex: '#0EA5C6',
-    tintBg: 'rgba(14, 165, 198, 0.14)',
-    borderHex: 'rgba(14, 165, 198, 0.26)',
-    textHex: '#56D4EE',
-    inkHex: '#0786A3',
+    solidHex: '#0891B2',
+    tintBg: 'rgba(8, 145, 178, 0.12)',
+    borderHex: 'rgba(8, 145, 178, 0.24)',
+    textHex: '#22D3EE',
+    inkHex: '#0E7490',
     iconName: 'palette-swatch',
   },
   archive: {
     label: 'Archive',
     shortBadge: 'ZIP',
-    solidHex: '#E2A00C',
-    tintBg: 'rgba(226, 160, 12, 0.15)',
-    borderHex: 'rgba(226, 160, 12, 0.28)',
-    textHex: '#FCCB52',
-    inkHex: '#A86F00',
+    solidHex: '#D97706',
+    tintBg: 'rgba(217, 119, 6, 0.13)',
+    borderHex: 'rgba(217, 119, 6, 0.25)',
+    textHex: '#FBBF24',
+    inkHex: '#B45309',
     iconName: 'folder-zip',
   },
   code: {
     label: 'Code',
     shortBadge: 'CODE',
-    solidHex: '#8B5CF6',
-    tintBg: 'rgba(139, 92, 246, 0.15)',
-    borderHex: 'rgba(139, 92, 246, 0.28)',
-    textHex: '#C2A6FF',
-    inkHex: '#6D3FE0',
+    solidHex: '#7C3AED',
+    tintBg: 'rgba(124, 58, 237, 0.12)',
+    borderHex: 'rgba(124, 58, 237, 0.24)',
+    textHex: '#A78BFA',
+    inkHex: '#6D28D9',
     iconName: 'code-braces-box',
   },
   media: {
     label: 'Media',
     shortBadge: 'AV',
-    solidHex: '#E5418F',
-    tintBg: 'rgba(229, 65, 143, 0.14)',
-    borderHex: 'rgba(229, 65, 143, 0.26)',
-    textHex: '#FF8CC2',
-    inkHex: '#C42575',
+    solidHex: '#DB2777',
+    tintBg: 'rgba(219, 39, 119, 0.12)',
+    borderHex: 'rgba(219, 39, 119, 0.24)',
+    textHex: '#F472B6',
+    inkHex: '#BE185D',
     iconName: 'play-box',
   },
   binary: {
     label: 'File',
     shortBadge: 'BIN',
     solidHex: '#64748B',
-    tintBg: 'rgba(100, 116, 139, 0.16)',
-    borderHex: 'rgba(100, 116, 139, 0.28)',
-    textHex: '#AAB4C4',
-    inkHex: '#4A5568',
+    tintBg: 'rgba(100, 116, 139, 0.14)',
+    borderHex: 'rgba(100, 116, 139, 0.25)',
+    textHex: '#94A3B8',
+    inkHex: '#475569',
     iconName: 'file-question',
   },
 };
 
-/** Format accent that reads well on the current theme background */
+/** Format accent that reads cleanly on the current theme background */
 export function formatInk(category: FileCategory, theme: AppThemeColors) {
   const p = NATIVE_FORMAT_PALETTE[category] || NATIVE_FORMAT_PALETTE.binary;
   return theme.isDark ? p.textHex : p.inkHex;
