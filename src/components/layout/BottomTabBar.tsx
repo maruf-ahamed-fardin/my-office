@@ -1,88 +1,78 @@
-import React from 'react';
-import { Animated, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, LayoutChangeEvent, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeContext';
 import { useLayout } from '../../theme/useLayout';
-import { elevation, RADIUS } from '../../theme/theme';
+import { elevation, fontWeightStyle, RADIUS } from '../../theme/theme';
+import { NATIVE_DRIVER, SPRING, useReduceMotion, useSpringToggle } from '../ui/motion';
 import { FeatherName, Touchable } from '../ui/primitives';
-import { useSpringToggle } from '../ui/motion';
+import { NavSvgIcon, StudioNavIconName } from '../icons/StudioIcons';
 
 export type NavTabId = 'home' | 'files' | 'tools' | 'settings';
 
-export const NAV_ITEMS: { id: NavTabId; label: string; icon: FeatherName }[] = [
-  { id: 'home', label: 'Home', icon: 'home' },
-  { id: 'files', label: 'Files', icon: 'folder' },
-  { id: 'tools', label: 'Tools', icon: 'layers' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
+export const NAV_ITEMS: {
+  id: NavTabId;
+  label: string;
+  icon: FeatherName;
+  svg: StudioNavIconName;
+}[] = [
+  { id: 'home', label: 'Home', icon: 'home', svg: 'home' },
+  { id: 'files', label: 'Files', icon: 'folder', svg: 'files' },
+  { id: 'tools', label: 'Studio', icon: 'grid', svg: 'tools' },
+  { id: 'settings', label: 'Settings', icon: 'sliders', svg: 'settings' },
 ];
 
-export const TAB_BAR_HEIGHT = 64;
+export const TAB_BAR_HEIGHT = 60;
 
 interface BottomTabBarProps {
   activeTab: NavTabId;
+  createOpen?: boolean;
   onSelectTab: (tab: NavTabId) => void;
   onCreate: () => void;
 }
 
-const TabButton: React.FC<{
-  item: (typeof NAV_ITEMS)[number];
-  active: boolean;
-  compact: boolean;
-  onPress: () => void;
-}> = ({ item, active, compact, onPress }) => {
-  const theme = useTheme();
-  const on = useSpringToggle(active);
-  return (
-    <Touchable
-      onPress={onPress}
-      scaleOnPress={false}
-      pressedStyle={{ opacity: 0.7 }}
-      hoverStyle={{ opacity: 1 }}
-      accessibilityRole="tab"
-      accessibilityLabel={item.label}
-      accessibilityState={{ selected: active }}
-      style={{ flex: 1, alignItems: 'center', justifyContent: 'center', height: TAB_BAR_HEIGHT - 8 }}
-    >
-      <View style={{ width: compact ? 46 : 52, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-        <Animated.View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            borderRadius: RADIUS.pill,
-            backgroundColor: theme.accentSoft,
-            opacity: on,
-            transform: [{ scaleX: on.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
-          }}
-        />
-        <Feather name={item.icon} size={19} color={active ? theme.accentText : theme.muted} />
-      </View>
-      <Text
-        numberOfLines={1}
-        style={{
-          marginTop: 2,
-          fontSize: compact ? 10.5 : 11,
-          fontWeight: active ? '700' : '500',
-          color: active ? theme.text : theme.muted,
-        }}
-      >
-        {item.label}
-      </Text>
-    </Touchable>
-  );
-};
-
-export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectTab, onCreate }) => {
+/**
+ * Floating Architectural Pill Navigation Dock + Detached Material 3 / Apple Primary FAB.
+ * - Continuous spring-gliding active pill indicator across destinations
+ * - Custom duotone SVG icons
+ * - Detached 56x56dp primary "+" FAB whose icon smoothly rotates 45° when open
+ */
+export const BottomTabBar: React.FC<BottomTabBarProps> = ({
+  activeTab,
+  createOpen = false,
+  onSelectTab,
+  onCreate,
+}) => {
   const theme = useTheme();
   const { isCompact } = useLayout();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
 
-  const left = NAV_ITEMS.slice(0, 2);
-  const right = NAV_ITEMS.slice(2);
+  const [pillWidth, setPillWidth] = useState(0);
+  const activeIdx = Math.max(0, NAV_ITEMS.findIndex((t) => t.id === activeTab));
+  const slide = useRef(new Animated.Value(activeIdx)).current;
+  const fabRot = useSpringToggle(createOpen);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      slide.setValue(activeIdx);
+      return;
+    }
+    Animated.spring(slide, {
+      toValue: activeIdx,
+      useNativeDriver: NATIVE_DRIVER,
+      ...SPRING.gentle,
+    }).start();
+  }, [activeIdx, slide, reduceMotion]);
+
+  const PAD = 5;
+  const tabW = pillWidth > 0 ? (pillWidth - PAD * 2) / NAV_ITEMS.length : 0;
+
+  const onPillLayout = (e: LayoutChangeEvent) => {
+    const next = Math.floor(e.nativeEvent.layout.width);
+    if (next !== pillWidth) setPillWidth(next);
+  };
 
   return (
     <View
@@ -92,65 +82,141 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
         left: 0,
         right: 0,
         bottom: 0,
-        paddingHorizontal: isCompact ? 10 : 14,
-        paddingBottom: Math.max(insets.bottom, 10),
+        paddingHorizontal: isCompact ? 12 : 18,
+        paddingBottom: Math.max(insets.bottom, 12),
+        alignItems: 'center',
       }}
     >
       <View
-        style={[
-          {
-            height: TAB_BAR_HEIGHT,
-            borderRadius: RADIUS.xxl,
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingHorizontal: 6,
-            backgroundColor: theme.tabBar,
-            borderWidth: 1,
-            borderColor: theme.borderStrong,
-          },
-          elevation(theme, 2),
-        ]}
+        pointerEvents="box-none"
+        style={{
+          width: '100%',
+          maxWidth: 460,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: isCompact ? 8 : 12,
+        }}
       >
-        {left.map((item) => (
-          <TabButton
-            key={item.id}
-            item={item}
-            compact={isCompact}
-            active={activeTab === item.id}
-            onPress={() => onSelectTab(item.id)}
-          />
-        ))}
+        {/* Navigation Destinations Capsule */}
+        <View
+          onLayout={onPillLayout}
+          style={[
+            {
+              flex: 1,
+              height: TAB_BAR_HEIGHT,
+              borderRadius: RADIUS.pill,
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: PAD,
+              backgroundColor: theme.tabBar,
+              borderWidth: 1,
+              borderColor: theme.borderStrong,
+            },
+            elevation(theme, 2),
+          ]}
+        >
+          {/* Gliding active background capsule */}
+          {tabW > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: PAD,
+                bottom: PAD,
+                left: PAD,
+                width: tabW,
+                borderRadius: RADIUS.pill,
+                backgroundColor: theme.accentSoft,
+                transform: [
+                  {
+                    translateX: slide.interpolate({
+                      inputRange: [0, NAV_ITEMS.length - 1],
+                      outputRange: [0, (NAV_ITEMS.length - 1) * tabW],
+                    }),
+                  },
+                ],
+              }}
+            />
+          ) : null}
 
-        <View style={{ width: isCompact ? 56 : 64, alignItems: 'center' }}>
-          <Touchable
-            onPress={onCreate}
-            accessibilityRole="button"
-            accessibilityLabel="Create or open"
-            style={[
-              {
-                width: isCompact ? 44 : 46,
-                height: isCompact ? 44 : 46,
-                borderRadius: 15,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: theme.primaryBg,
-              },
-              elevation(theme, 2),
-            ]}
-          >
-            <Feather name="plus" size={22} color={theme.primaryText} />
-          </Touchable>
+          {NAV_ITEMS.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <Touchable
+                key={item.id}
+                onPress={() => onSelectTab(item.id)}
+                scaleOnPress={false}
+                pressedStyle={{ opacity: 0.72 }}
+                hoverStyle={{ opacity: 1 }}
+                accessibilityRole="tab"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected: active }}
+                style={{
+                  flex: 1,
+                  height: TAB_BAR_HEIGHT - PAD * 2,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 2,
+                }}
+              >
+                <NavSvgIcon
+                  name={item.svg}
+                  size={isCompact ? 19 : 20}
+                  active={active}
+                  color={active ? theme.accentText : theme.muted}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    fontWeightStyle(active ? '600' : '500'),
+                    {
+                      fontSize: isCompact ? 10 : 10.5,
+                      color: active ? theme.text : theme.muted,
+                      letterSpacing: 0.1,
+                    },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Touchable>
+            );
+          })}
         </View>
 
-        {right.map((item) => (
-          <TabButton
-            key={item.id}
-            item={item}
-            compact={isCompact}
-            active={activeTab === item.id}
-            onPress={() => onSelectTab(item.id)}
-          />
-        ))}
+        {/* Detached 56x56dp Ergonomic Primary Action FAB */}
+        <Touchable
+          onPress={onCreate}
+          pressScale={0.94}
+          accessibilityRole="button"
+          accessibilityLabel="Create, scan, or open file"
+          style={[
+            {
+              width: 56,
+              height: 56,
+              borderRadius: 28,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: theme.primaryBg,
+              flexShrink: 0,
+            },
+            elevation(theme, 2),
+          ]}
+        >
+          <Animated.View
+            style={{
+              transform: [
+                {
+                  rotate: fabRot.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: ['0deg', '45deg'],
+                  }),
+                },
+              ],
+            }}
+          >
+            <Feather name="plus" size={23} color={theme.primaryText} />
+          </Animated.View>
+        </Touchable>
       </View>
     </View>
   );

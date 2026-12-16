@@ -1,12 +1,13 @@
 import React from 'react';
-import { Image, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UniversalFileItem } from '../../core/file-types';
 import { useTheme } from '../../theme/ThemeContext';
 import { useLayout } from '../../theme/useLayout';
-import { RADIUS, SPACE, TYPE } from '../../theme/theme';
+import { fontWeightStyle, RADIUS, SPACE, TYPE } from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
+import { FolioBrandMark, NavSvgIcon } from '../icons/StudioIcons';
 import { Touchable } from '../ui/primitives';
 import { NAV_ITEMS, NavTabId } from './BottomTabBar';
 
@@ -41,43 +42,52 @@ export const SideNav: React.FC<SideNavProps> = ({
         backgroundColor: theme.card,
         borderRightWidth: 1,
         borderRightColor: theme.border,
-        paddingTop: insets.top + SPACE.lg,
+        paddingTop: insets.top + SPACE.xl,
         paddingBottom: insets.bottom + SPACE.lg,
         paddingHorizontal: isRail ? 10 : SPACE.lg,
       }}
     >
-      {/* Brand */}
+      {/* Architectural Brand Header */}
       <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: isRail ? 'center' : 'flex-start',
-          gap: 10,
+          gap: 11,
           marginBottom: SPACE.xl,
           paddingHorizontal: isRail ? 0 : 4,
         }}
       >
-        <Image
-          source={require('../../../assets/icon.png')}
-          style={{ width: 34, height: 34, borderRadius: 10 }}
-        />
+        <FolioBrandMark size={34} accent={theme.accent} />
         {!isRail ? (
           <View>
-            <Text style={{ color: theme.text, fontSize: 17, fontWeight: '700', letterSpacing: -0.4 }}>
+            <Text
+              style={[
+                fontWeightStyle('700'),
+                { color: theme.text, fontSize: 17, letterSpacing: -0.4 },
+              ]}
+            >
               Folio
             </Text>
-            <Text style={{ color: theme.muted, fontSize: 11.5, fontWeight: '500' }}>Office Studio</Text>
+            <Text
+              style={[
+                fontWeightStyle('500'),
+                { color: theme.muted, fontSize: 11.5 },
+              ]}
+            >
+              Document Atelier
+            </Text>
           </View>
         ) : null}
       </View>
 
-      {/* Primary create action */}
+      {/* Primary Action Button */}
       <Touchable
         onPress={onCreate}
         accessibilityRole="button"
-        accessibilityLabel="Create or open"
+        accessibilityLabel="Create, scan, or open file"
         style={{
-          height: 42,
+          height: 46,
           borderRadius: RADIUS.md,
           flexDirection: 'row',
           alignItems: 'center',
@@ -89,11 +99,18 @@ export const SideNav: React.FC<SideNavProps> = ({
       >
         <Feather name="plus" size={18} color={theme.primaryText} />
         {!isRail ? (
-          <Text style={{ color: theme.primaryText, fontSize: 14, fontWeight: '600' }}>New file</Text>
+          <Text
+            style={[
+              fontWeightStyle('600'),
+              { color: theme.primaryText, fontSize: 14 },
+            ]}
+          >
+            New or Scan
+          </Text>
         ) : null}
       </Touchable>
 
-      {/* Nav items */}
+      {/* Destinations */}
       <View style={{ gap: 4 }}>
         {NAV_ITEMS.map((item) => {
           const active = !editorOpen && activeTab === item.id;
@@ -107,23 +124,30 @@ export const SideNav: React.FC<SideNavProps> = ({
               accessibilityLabel={item.label}
               hoverStyle={{ backgroundColor: theme.cardAlt }}
               style={{
-                height: isRail ? 56 : 42,
+                height: isRail ? 56 : 44,
                 borderRadius: RADIUS.md,
                 flexDirection: isRail ? 'column' : 'row',
                 alignItems: 'center',
                 justifyContent: isRail ? 'center' : 'flex-start',
-                gap: isRail ? 4 : 11,
+                gap: isRail ? 4 : 12,
                 paddingHorizontal: isRail ? 0 : 12,
                 backgroundColor: active ? theme.accentSoft : 'transparent',
               }}
             >
-              <Feather name={item.icon} size={isRail ? 19 : 17} color={active ? theme.accentText : theme.subtext} />
+              <NavSvgIcon
+                name={item.svg}
+                size={isRail ? 20 : 19}
+                active={active}
+                color={active ? theme.accentText : theme.subtext}
+              />
               <Text
-                style={{
-                  fontSize: isRail ? 11 : 14,
-                  fontWeight: active ? '700' : '500',
-                  color: active ? theme.text : theme.subtext,
-                }}
+                style={[
+                  fontWeightStyle(active ? '600' : '500'),
+                  {
+                    fontSize: isRail ? 11 : 14,
+                    color: active ? theme.text : theme.subtext,
+                  },
+                ]}
               >
                 {item.label}
               </Text>
@@ -132,10 +156,15 @@ export const SideNav: React.FC<SideNavProps> = ({
         })}
       </View>
 
-      {/* Recent files (sidebar only) */}
+      {/* Recent Files (Expanded Sidebar Only) */}
       {!isRail && recentFiles.length > 0 ? (
         <View style={{ marginTop: SPACE.xxl, flex: 1, minHeight: 0 }}>
-          <Text style={[TYPE.overline, { color: theme.muted, paddingHorizontal: 10, marginBottom: 8 }]}>
+          <Text
+            style={[
+              TYPE.overline,
+              { color: theme.muted, paddingHorizontal: 10, marginBottom: 8 },
+            ]}
+          >
             Recent
           </Text>
           <View style={{ gap: 2 }}>
@@ -152,7 +181,7 @@ export const SideNav: React.FC<SideNavProps> = ({
                     alignItems: 'center',
                     gap: 10,
                     paddingHorizontal: 8,
-                    paddingVertical: 6,
+                    paddingVertical: 7,
                     borderRadius: RADIUS.sm,
                     backgroundColor: active ? theme.cardAlt : 'transparent',
                   }}
@@ -160,9 +189,16 @@ export const SideNav: React.FC<SideNavProps> = ({
                   <FormatEmblem category={f.category} size="sm" />
                   <Text
                     numberOfLines={1}
-                    style={{ flex: 1, fontSize: 13, fontWeight: active ? '600' : '500', color: active ? theme.text : theme.subtext }}
+                    style={[
+                      fontWeightStyle(active ? '600' : '500'),
+                      {
+                        flex: 1,
+                        fontSize: 13,
+                        color: active ? theme.text : theme.subtext,
+                      },
+                    ]}
                   >
-                    {f.name}
+                    {f.name.replace(/\.[^.]+$/, '')}
                   </Text>
                 </Touchable>
               );
@@ -183,8 +219,22 @@ export const SideNav: React.FC<SideNavProps> = ({
             paddingHorizontal: 6,
           }}
         >
-          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: theme.success }} />
-          <Text style={{ fontSize: 12, fontWeight: '500', color: theme.muted }}>Offline ready</Text>
+          <View
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: 3,
+              backgroundColor: theme.success,
+            }}
+          />
+          <Text
+            style={[
+              fontWeightStyle('500'),
+              { fontSize: 12, color: theme.muted },
+            ]}
+          >
+            100% Offline Studio
+          </Text>
         </View>
       ) : null}
     </View>

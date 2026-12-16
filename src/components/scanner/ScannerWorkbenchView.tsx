@@ -30,6 +30,13 @@ export interface ScannerWorkbenchHandle {
   quadAction: (action: 'auto' | 'full' | 'rotate90') => void;
   setSignature: (pngDataUri: string | null) => void;
   bakeOutput: (quality?: ScanQualityPreset) => Promise<BakedScanResult>;
+  processRawImage: (
+    rawUri: string,
+    preset: ScanFilterPreset,
+    quality: ScanQualityPreset,
+    brightness?: number,
+    contrast?: number
+  ) => Promise<BakedScanResult>;
   runOcr: () => Promise<string>;
   composeIdCardA4: (
     frontDataUri: string | null,
@@ -242,6 +249,51 @@ export const ScannerWorkbenchView = forwardRef<
             }
           }, 12000);
         }),
+      processRawImage: async (rawUri, preset, reqQuality, br = 0, ct = 0) => {
+        const b64 = await readFileBase64(rawUri);
+        const mime =
+          rawUri.toLowerCase().includes('image/png') || rawUri.toLowerCase().endsWith('.png')
+            ? 'image/png'
+            : 'image/jpeg';
+        return new Promise<BakedScanResult>((resolve, reject) => {
+          const reqId = `batch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          bakeWaiters.current[reqId] = { resolve, reject };
+          if (Platform.OS === 'web') {
+            evalJs(
+              `window.__processBatchRaw(${JSON.stringify(reqId)}, ${JSON.stringify(
+                b64
+              )}, ${JSON.stringify(mime)}, ${JSON.stringify(preset)}, ${JSON.stringify(
+                reqQuality
+              )}, ${br}, ${ct})`
+            );
+          } else {
+            const web = webRef.current;
+            if (!web) {
+              reject(new Error('Scanner canvas not ready'));
+              return;
+            }
+            web.injectJavaScript('window.__bParts = []; true;');
+            for (let i = 0; i < b64.length; i += INJECT_CHUNK) {
+              web.injectJavaScript(
+                `window.__bParts.push(${JSON.stringify(b64.slice(i, i + INJECT_CHUNK))}); true;`
+              );
+            }
+            web.injectJavaScript(
+              `window.__processBatchRaw(${JSON.stringify(reqId)}, window.__bParts.join(''), ${JSON.stringify(
+                mime
+              )}, ${JSON.stringify(preset)}, ${JSON.stringify(
+                reqQuality
+              )}, ${br}, ${ct}); window.__bParts = null; true;`
+            );
+          }
+          setTimeout(() => {
+            if (bakeWaiters.current[reqId]) {
+              delete bakeWaiters.current[reqId];
+              reject(new Error('Batch image processing timed out'));
+            }
+          }, 15000);
+        });
+      },
       runOcr: () =>
         new Promise<string>((resolve, reject) => {
           ocrWaiter.current = { resolve, reject };

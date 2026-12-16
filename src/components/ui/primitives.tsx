@@ -13,53 +13,81 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
-import { elevation, RADIUS, SPACE, TAP, TYPE } from '../../theme/theme';
-import { NATIVE_DRIVER, SPRING } from './motion';
+import {
+  elevation,
+  fontWeightStyle,
+  RADIUS,
+  SPACE,
+  TABULAR_NUMS,
+  TAP,
+  TYPE,
+} from '../../theme/theme';
+import { haptic } from '../../core/haptics';
+import { NATIVE_DRIVER, SPRING, useReduceMotion } from './motion';
 
-export type FeatherName = keyof typeof Feather.glyphMap;
+export type FeatherName = React.ComponentProps<typeof Feather>['name'];
 
 /* --------------------------------------------------------------------------
-   Touchable — Pressable with premium press / hover feedback
+   Touchable — tactile scale(0.97) spring feedback + hover + haptic
    -------------------------------------------------------------------------- */
-
-interface TouchableProps extends Omit<PressableProps, 'style'> {
-  style?: StyleProp<ViewStyle>;
-  pressedStyle?: StyleProp<ViewStyle>;
-  hoverStyle?: StyleProp<ViewStyle>;
-  scaleOnPress?: boolean;
-  children?: React.ReactNode;
-}
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
+export interface TouchableProps extends Omit<PressableProps, 'style'> {
+  style?: StyleProp<ViewStyle>;
+  hoverStyle?: ViewStyle;
+  pressedStyle?: ViewStyle;
+  scaleOnPress?: boolean;
+  pressScale?: number;
+  hapticFeedback?: 'none' | 'tap' | 'select';
+  children?: React.ReactNode;
+}
+
 export const Touchable: React.FC<TouchableProps> = ({
   style,
-  pressedStyle,
   hoverStyle,
+  pressedStyle,
   scaleOnPress = true,
-  children,
+  pressScale = 0.97,
+  hapticFeedback = 'none',
+  onPress,
   onPressIn,
   onPressOut,
   onHoverIn,
   onHoverOut,
+  children,
   ...rest
 }) => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const [pressed, setPressed] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const reduceMotion = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
 
-  const springTo = (toValue: number) =>
-    Animated.spring(scale, { toValue, useNativeDriver: NATIVE_DRIVER, ...SPRING.snappy }).start();
+  const springTo = (toValue: number) => {
+    if (reduceMotion) {
+      scale.setValue(1);
+      return;
+    }
+    Animated.spring(scale, {
+      toValue,
+      useNativeDriver: NATIVE_DRIVER,
+      ...SPRING.snappy,
+    }).start();
+  };
 
   return (
     <AnimatedPressable
       {...rest}
+      onPress={(e) => {
+        if (hapticFeedback !== 'none') haptic(hapticFeedback);
+        onPress?.(e);
+      }}
       onPressIn={(e) => {
         setPressed(true);
-        if (scaleOnPress) springTo(0.96);
+        if (scaleOnPress) springTo(pressScale);
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
@@ -78,9 +106,9 @@ export const Touchable: React.FC<TouchableProps> = ({
       style={[
         style,
         hovered && !pressed && (hoverStyle || { opacity: 0.94 }),
-        pressed && [{ opacity: scaleOnPress ? 0.9 : 0.85 }, pressedStyle],
-        rest.disabled && { opacity: 0.45 },
-        scaleOnPress && { transform: [{ scale }] },
+        pressed && [{ opacity: scaleOnPress ? 0.92 : 0.86 }, pressedStyle],
+        rest.disabled && { opacity: 0.42 },
+        scaleOnPress && !reduceMotion && { transform: [{ scale }] },
       ]}
     >
       {children}
@@ -89,7 +117,7 @@ export const Touchable: React.FC<TouchableProps> = ({
 };
 
 /* --------------------------------------------------------------------------
-   Button
+   Button — Material 3 & Apple HIG calibrated heights + 48dp hitSlop
    -------------------------------------------------------------------------- */
 
 type ButtonVariant = 'primary' | 'secondary' | 'soft' | 'ghost' | 'danger' | 'gradient';
@@ -109,7 +137,7 @@ interface ButtonProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const BUTTON_HEIGHT: Record<ButtonSize, number> = { sm: 36, md: TAP, lg: 52 };
+const BUTTON_HEIGHT: Record<ButtonSize, number> = { sm: 36, md: 46, lg: 52 };
 const BUTTON_FONT: Record<ButtonSize, number> = { sm: 13, md: 14.5, lg: 15.5 };
 
 export const Button: React.FC<ButtonProps> = ({
@@ -132,43 +160,47 @@ export const Button: React.FC<ButtonProps> = ({
     gradient: { bg: 'transparent', fg: theme.onGradient, border: 'transparent' },
     secondary: { bg: theme.card, fg: theme.text, border: theme.borderStrong },
     soft: { bg: theme.accentSoft, fg: theme.accentText, border: 'transparent' },
-    ghost: { bg: 'transparent', fg: theme.text, border: 'transparent' },
+    ghost: { bg: 'transparent', fg: theme.subtext, border: 'transparent' },
     danger: { bg: theme.dangerSoft, fg: theme.danger, border: 'transparent' },
   }[variant];
 
   const h = BUTTON_HEIGHT[size];
+  const slop = h < TAP ? Math.ceil((TAP - h) / 2) : 0;
+
   const content = (
     <>
       {loading ? (
         <ActivityIndicator size="small" color={palette.fg} />
       ) : icon ? (
-        <Feather name={icon} size={size === 'sm' ? 15 : 17} color={palette.fg} />
+        <Feather name={icon} size={size === 'sm' ? 14.5 : 16.5} color={palette.fg} />
       ) : null}
       <Text
         numberOfLines={1}
-        style={{
-          color: palette.fg,
-          fontSize: BUTTON_FONT[size],
-          fontWeight: '700',
-          letterSpacing: -0.1,
-        }}
+        style={[
+          fontWeightStyle('600'),
+          {
+            color: palette.fg,
+            fontSize: BUTTON_FONT[size],
+            letterSpacing: -0.1,
+          },
+        ]}
       >
         {label}
       </Text>
       {iconRight ? (
-        <Feather name={iconRight} size={size === 'sm' ? 15 : 17} color={palette.fg} />
+        <Feather name={iconRight} size={size === 'sm' ? 14.5 : 16.5} color={palette.fg} />
       ) : null}
     </>
   );
 
   const base: ViewStyle = {
     height: h,
-    paddingHorizontal: size === 'sm' ? 14 : size === 'md' ? 18 : 22,
+    paddingHorizontal: size === 'sm' ? 13 : size === 'md' ? 18 : 22,
     borderRadius: size === 'lg' ? RADIUS.lg : RADIUS.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
     backgroundColor: palette.bg,
     borderWidth: variant === 'secondary' ? 1 : 0,
     borderColor: palette.border,
@@ -180,6 +212,7 @@ export const Button: React.FC<ButtonProps> = ({
     <Touchable
       onPress={onPress}
       disabled={disabled || loading}
+      hitSlop={slop}
       accessibilityRole="button"
       accessibilityLabel={label}
       style={[
@@ -194,7 +227,7 @@ export const Button: React.FC<ButtonProps> = ({
           colors={theme.gradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[StyleSheet.absoluteFill]}
+          style={StyleSheet.absoluteFill}
         />
       ) : null}
       {content}
@@ -203,7 +236,7 @@ export const Button: React.FC<ButtonProps> = ({
 };
 
 /* --------------------------------------------------------------------------
-   IconButton
+   IconButton — guarantees 48dp touch area via automatic hitSlop
    -------------------------------------------------------------------------- */
 
 interface IconButtonProps {
@@ -222,7 +255,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
   icon,
   onPress,
   variant = 'soft',
-  size = 40,
+  size = 42,
   color,
   accessibilityLabel,
   disabled,
@@ -244,7 +277,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      hitSlop={size < TAP ? (TAP - size) / 2 : 0}
+      hitSlop={size < TAP ? Math.ceil((TAP - size) / 2) : 0}
       style={[
         {
           width: size,
@@ -259,7 +292,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
         style,
       ]}
     >
-      <Feather name={icon} size={Math.round(size * 0.45)} color={color || look.fg} />
+      <Feather name={icon} size={Math.round(size * 0.43)} color={color || look.fg} />
       {badge ? (
         <View
           style={{
@@ -278,7 +311,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
 };
 
 /* --------------------------------------------------------------------------
-   Card
+   Card — single depth declaration (clean tonal surface, no double ghost border)
    -------------------------------------------------------------------------- */
 
 interface CardProps {
@@ -293,16 +326,16 @@ interface CardProps {
 export const Card: React.FC<CardProps> = ({
   children,
   onPress,
-  padding = SPACE.lg,
-  elevated = true,
+  padding = SPACE.xl,
+  elevated = false,
   style,
   accessibilityLabel,
 }) => {
   const theme = useTheme();
   const base: ViewStyle = {
     backgroundColor: theme.card,
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    borderWidth: elevated ? 0 : 1,
     borderColor: theme.border,
     padding,
   };
@@ -323,7 +356,7 @@ export const Card: React.FC<CardProps> = ({
 };
 
 /* --------------------------------------------------------------------------
-   Chip
+   Chip — calm tonal pills with tabular count
    -------------------------------------------------------------------------- */
 
 interface ChipProps {
@@ -335,48 +368,72 @@ interface ChipProps {
   dotColor?: string;
 }
 
-export const Chip: React.FC<ChipProps> = ({ label, selected, onPress, icon, count, dotColor }) => {
+export const Chip: React.FC<ChipProps> = ({
+  label,
+  selected,
+  onPress,
+  icon,
+  count,
+  dotColor,
+}) => {
   const theme = useTheme();
   return (
     <Touchable
       onPress={onPress}
+      hitSlop={5}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       style={{
-        height: 38,
+        height: 36,
         paddingHorizontal: 14,
         borderRadius: RADIUS.pill,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 7,
-        backgroundColor: selected ? theme.text : theme.card,
+        gap: 6,
+        backgroundColor: selected ? theme.primaryBg : theme.card,
         borderWidth: 1,
-        borderColor: selected ? theme.text : theme.border,
+        borderColor: selected ? theme.primaryBg : theme.border,
       }}
     >
       {dotColor ? (
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor }} />
+        <View
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: 3.5,
+            backgroundColor: dotColor,
+          }}
+        />
       ) : null}
       {icon ? (
-        <Feather name={icon} size={14} color={selected ? theme.bg : theme.subtext} />
+        <Feather
+          name={icon}
+          size={13.5}
+          color={selected ? theme.primaryText : theme.subtext}
+        />
       ) : null}
       <Text
-        style={{
-          fontSize: 13.5,
-          fontWeight: selected ? '700' : '600',
-          color: selected ? theme.bg : theme.subtext,
-        }}
+        style={[
+          fontWeightStyle(selected ? '600' : '500'),
+          {
+            fontSize: 13,
+            color: selected ? theme.primaryText : theme.subtext,
+          },
+        ]}
       >
         {label}
       </Text>
       {typeof count === 'number' ? (
         <Text
-          style={{
-            fontSize: 12,
-            fontWeight: '700',
-            color: selected ? theme.bg : theme.muted,
-            opacity: 0.8,
-          }}
+          style={[
+            fontWeightStyle('600'),
+            TABULAR_NUMS,
+            {
+              fontSize: 11.5,
+              color: selected ? theme.primaryText : theme.muted,
+              opacity: selected ? 0.78 : 0.85,
+            },
+          ]}
         >
           {count}
         </Text>
@@ -389,10 +446,10 @@ export const Chip: React.FC<ChipProps> = ({ label, selected, onPress, icon, coun
    Typography helpers
    -------------------------------------------------------------------------- */
 
-export const Overline: React.FC<{ children: React.ReactNode; style?: StyleProp<TextStyle> }> = ({
-  children,
-  style,
-}) => {
+export const Overline: React.FC<{
+  children: React.ReactNode;
+  style?: StyleProp<TextStyle>;
+}> = ({ children, style }) => {
   const theme = useTheme();
   return <Text style={[TYPE.overline, { color: theme.muted }, style]}>{children}</Text>;
 };
@@ -416,27 +473,39 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   return (
     <View
       style={[
-        { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+        {
+          flexDirection: 'row',
+          alignItems: 'baseline',
+          justifyContent: 'space-between',
+          gap: 12,
+        },
         style,
       ]}
     >
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[TYPE.headline, { color: theme.text }]}>{title}</Text>
         {subtitle ? (
-          <Text style={[TYPE.caption, { color: theme.muted, marginTop: 2 }]}>{subtitle}</Text>
+          <Text style={[TYPE.caption, { color: theme.muted, marginTop: 3 }]}>
+            {subtitle}
+          </Text>
         ) : null}
       </View>
       {actionLabel && onAction ? (
         <Touchable
           onPress={onAction}
           scaleOnPress={false}
-          hitSlop={10}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}
+          hitSlop={12}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 4 }}
         >
-          <Text style={{ color: theme.accentText, fontSize: 13.5, fontWeight: '700' }}>
+          <Text
+            style={[
+              fontWeightStyle('600'),
+              { color: theme.accentText, fontSize: 13 },
+            ]}
+          >
             {actionLabel}
           </Text>
-          <Feather name="chevron-right" size={15} color={theme.accentText} />
+          <Feather name="arrow-up-right" size={14} color={theme.accentText} />
         </Touchable>
       ) : null}
     </View>
@@ -452,13 +521,15 @@ interface PageHeaderProps {
 export const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, right }) => {
   const theme = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[TYPE.title, { color: theme.text }]} numberOfLines={1}>
+        <Text style={[TYPE.display, { color: theme.text }]} numberOfLines={1}>
           {title}
         </Text>
         {subtitle ? (
-          <Text style={[TYPE.callout, { color: theme.subtext, marginTop: 4 }]}>{subtitle}</Text>
+          <Text style={[TYPE.callout, { color: theme.subtext, marginTop: 3 }]}>
+            {subtitle}
+          </Text>
         ) : null}
       </View>
       {right}
@@ -478,46 +549,53 @@ interface SearchBarProps {
   autoFocus?: boolean;
 }
 
-export const SearchBar: React.FC<SearchBarProps> = ({ value, onChangeText, placeholder, style, autoFocus }) => {
+export const SearchBar: React.FC<SearchBarProps> = ({
+  value,
+  onChangeText,
+  placeholder,
+  style,
+  autoFocus,
+}) => {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   return (
     <View
       style={[
         {
-          height: 48,
-          borderRadius: RADIUS.lg,
+          height: TAP,
+          borderRadius: RADIUS.md,
           paddingHorizontal: 14,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 10,
           backgroundColor: theme.card,
-          borderWidth: 1.5,
+          borderWidth: 1,
           borderColor: focused ? theme.accent : theme.border,
         },
         style,
       ]}
     >
-      <Feather name="search" size={18} color={focused ? theme.accentText : theme.muted} />
+      <Feather name="search" size={17} color={focused ? theme.accentText : theme.muted} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder || 'Search'}
         placeholderTextColor={theme.muted}
+        selectionColor={theme.accent}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         returnKeyType="search"
         autoFocus={autoFocus}
         style={[
-          { flex: 1, fontSize: 15, color: theme.text, paddingVertical: 0, height: '100%' },
-          // Remove the default web focus outline; the border shows focus instead
+          fontWeightStyle('400'),
+          { flex: 1, fontSize: 14.5, color: theme.text, paddingVertical: 0, height: '100%' },
           { outlineStyle: 'none' } as unknown as TextStyle,
         ]}
       />
       {value.length > 0 ? (
         <Touchable
           onPress={() => onChangeText('')}
-          hitSlop={10}
+          hitSlop={12}
           accessibilityLabel="Clear search"
           style={{
             width: 24,
@@ -528,7 +606,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({ value, onChangeText, place
             backgroundColor: theme.cardAlt,
           }}
         >
-          <Feather name="x" size={14} color={theme.subtext} />
+          <Feather name="x" size={13} color={theme.subtext} />
         </Touchable>
       ) : null}
     </View>
@@ -564,27 +642,29 @@ export const TextField: React.FC<TextFieldProps> = ({
         {
           height: TAP,
           borderRadius: RADIUS.md,
-          paddingHorizontal: 12,
+          paddingHorizontal: 13,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 8,
+          gap: 9,
           backgroundColor: theme.cardAlt,
-          borderWidth: 1.5,
-          borderColor: focused ? theme.accent : 'transparent',
+          borderWidth: 1,
+          borderColor: focused ? theme.accent : theme.border,
         },
         style,
       ]}
     >
-      {icon ? <Feather name={icon} size={16} color={theme.muted} /> : null}
+      {icon ? <Feather name={icon} size={16} color={focused ? theme.accentText : theme.muted} /> : null}
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={theme.muted}
+        selectionColor={theme.accent}
         autoCapitalize={autoCapitalize}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={[
+          fontWeightStyle('400'),
           { flex: 1, fontSize: 14.5, color: theme.text, paddingVertical: 0, height: '100%' },
           { outlineStyle: 'none' } as unknown as TextStyle,
         ]}
@@ -594,7 +674,7 @@ export const TextField: React.FC<TextFieldProps> = ({
 };
 
 /* --------------------------------------------------------------------------
-   Segmented control
+   Segmented control — fluid spring sliding pill
    -------------------------------------------------------------------------- */
 
 interface SegmentedProps<T extends string> {
@@ -604,17 +684,32 @@ interface SegmentedProps<T extends string> {
   style?: StyleProp<ViewStyle>;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, style }: SegmentedProps<T>) {
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  style,
+}: SegmentedProps<T>) {
   const theme = useTheme();
+  const reduceMotion = useReduceMotion();
   const [w, setW] = useState(0);
   const idx = Math.max(0, options.findIndex((o) => o.value === value));
   const pos = useRef(new Animated.Value(idx)).current;
-  useEffect(() => {
-    Animated.spring(pos, { toValue: idx, useNativeDriver: NATIVE_DRIVER, ...SPRING.gentle }).start();
-  }, [idx, pos]);
 
-  const PAD = 4;
-  const GAP = 4;
+  useEffect(() => {
+    if (reduceMotion) {
+      pos.setValue(idx);
+      return;
+    }
+    Animated.spring(pos, {
+      toValue: idx,
+      useNativeDriver: NATIVE_DRIVER,
+      ...SPRING.gentle,
+    }).start();
+  }, [idx, pos, reduceMotion]);
+
+  const PAD = 3;
+  const GAP = 3;
   const thumbW = w > 0 ? (w - PAD * 2 - GAP * (options.length - 1)) / options.length : 0;
 
   return (
@@ -624,7 +719,7 @@ export function Segmented<T extends string>({ value, options, onChange, style }:
         {
           flexDirection: 'row',
           padding: PAD,
-          borderRadius: RADIUS.md + 2,
+          borderRadius: RADIUS.md,
           backgroundColor: theme.cardAlt,
           gap: GAP,
         },
@@ -641,7 +736,7 @@ export function Segmented<T extends string>({ value, options, onChange, style }:
               bottom: PAD,
               left: PAD,
               width: thumbW,
-              borderRadius: RADIUS.sm + 2,
+              borderRadius: RADIUS.sm,
               backgroundColor: theme.card,
               transform: [
                 {
@@ -663,14 +758,15 @@ export function Segmented<T extends string>({ value, options, onChange, style }:
             key={o.value}
             onPress={() => onChange(o.value)}
             scaleOnPress={false}
+            hapticFeedback="select"
             hoverStyle={{ opacity: 1 }}
-            pressedStyle={{ opacity: 0.7 }}
+            pressedStyle={{ opacity: 0.72 }}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             style={{
               flex: 1,
               height: 36,
-              borderRadius: RADIUS.sm + 2,
+              borderRadius: RADIUS.sm,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
@@ -678,11 +774,23 @@ export function Segmented<T extends string>({ value, options, onChange, style }:
               paddingHorizontal: 10,
             }}
           >
-            {o.icon ? <Feather name={o.icon} size={14} color={active ? theme.text : theme.muted} /> : null}
+            {o.icon ? (
+              <Feather
+                name={o.icon}
+                size={14}
+                color={active ? theme.text : theme.muted}
+              />
+            ) : null}
             {o.label ? (
               <Text
                 numberOfLines={1}
-                style={{ fontSize: 13.5, fontWeight: active ? '700' : '600', color: active ? theme.text : theme.muted }}
+                style={[
+                  fontWeightStyle(active ? '600' : '500'),
+                  {
+                    fontSize: 13,
+                    color: active ? theme.text : theme.muted,
+                  },
+                ]}
               >
                 {o.label}
               </Text>
@@ -702,7 +810,6 @@ interface ResponsiveGridProps<T> {
   data: T[];
   renderItem: (item: T, index: number, itemWidth: number) => React.ReactNode;
   keyExtractor: (item: T, index: number) => string;
-  /** Minimum width per item; column count is derived from available width */
   minItemWidth: number;
   maxColumns?: number;
   gap?: number;
@@ -721,8 +828,8 @@ export function ResponsiveGrid<T>({
     const next = Math.floor(e.nativeEvent.layout.width);
     if (next !== w) setW(next);
   };
-  const fit = w > 0 ? Math.max(1, Math.min(maxColumns, Math.floor((w + gap) / (minItemWidth + gap)))) : 1;
-  // For short lists, avoid a lonely last row (e.g. 4 items → 2×2 instead of 3+1)
+  const fit =
+    w > 0 ? Math.max(1, Math.min(maxColumns, Math.floor((w + gap) / (minItemWidth + gap)))) : 1;
   let cols = Math.min(fit, Math.max(1, data.length));
   if (data.length <= 8) {
     for (let c = cols; c >= 2; c--) {
@@ -758,27 +865,30 @@ export const EmptyState: React.FC<{
 }> = ({ icon, title, message, action }) => {
   const theme = useTheme();
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24, gap: 10 }}>
+    <View style={{ alignItems: 'center', paddingVertical: 44, paddingHorizontal: 24, gap: 8 }}>
       <View
         style={{
-          width: 64,
-          height: 64,
-          borderRadius: 22,
+          width: 56,
+          height: 56,
+          borderRadius: RADIUS.lg,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: theme.accentSoft,
+          backgroundColor: theme.cardAlt,
           marginBottom: 6,
         }}
       >
-        <Feather name={icon} size={26} color={theme.accentText} />
+        <Feather name={icon} size={22} color={theme.subtext} />
       </View>
       <Text style={[TYPE.headline, { color: theme.text, textAlign: 'center' }]}>{title}</Text>
       <Text
-        style={[TYPE.callout, { color: theme.subtext, textAlign: 'center', maxWidth: 320 }]}
+        style={[
+          TYPE.callout,
+          { color: theme.subtext, textAlign: 'center', maxWidth: 310 },
+        ]}
       >
         {message}
       </Text>
-      {action ? <View style={{ marginTop: 10 }}>{action}</View> : null}
+      {action ? <View style={{ marginTop: 12 }}>{action}</View> : null}
     </View>
   );
 };
@@ -813,21 +923,21 @@ export const ListRow: React.FC<ListRowProps> = ({
   last,
 }) => {
   const theme = useTheme();
-  const fg = destructive ? theme.danger : iconColor || theme.accentText;
-  const bg = destructive ? theme.dangerSoft : iconBg || theme.accentSoft;
+  const fg = destructive ? theme.danger : iconColor || theme.text;
+  const bg = destructive ? theme.dangerSoft : iconBg || theme.cardAlt;
   const body = (
     <>
       <View
         style={{
           width: 38,
           height: 38,
-          borderRadius: RADIUS.md,
+          borderRadius: RADIUS.sm,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: bg,
         }}
       >
-        <Feather name={icon} size={18} color={fg} />
+        <Feather name={icon} size={17} color={fg} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text
@@ -843,18 +953,18 @@ export const ListRow: React.FC<ListRowProps> = ({
         ) : null}
       </View>
       {right}
-      {showChevron ? <Feather name="chevron-right" size={18} color={theme.muted} /> : null}
+      {showChevron ? <Feather name="chevron-right" size={17} color={theme.muted} /> : null}
     </>
   );
   const rowStyle: ViewStyle = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     paddingHorizontal: SPACE.lg,
-    minHeight: 64,
+    minHeight: 62,
     borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
-    borderBottomColor: theme.borderStrong,
+    borderBottomColor: theme.border,
   };
   if (onPress) {
     return (

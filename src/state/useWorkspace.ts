@@ -3,6 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import {
   ScanFilterPreset,
   ScanPageLayout,
+  ScanQualityPreset,
   touchFile,
   UniversalFileItem,
 } from '../core/file-types';
@@ -22,7 +23,11 @@ import {
 } from '../core/persistence';
 import { DocumentTemplateSpec } from '../core/templates';
 import { haptic } from '../core/haptics';
-import { deleteImportedFile, persistImportedFile } from '../core/original-file';
+import {
+  deleteImportedFile,
+  persistBase64Image,
+  persistImportedFile,
+} from '../core/original-file';
 
 export interface ToastAction {
   label: string;
@@ -346,12 +351,16 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     pages: {
       id: string;
       uri: string;
+      rawUri?: string;
       name: string;
       rotation: number;
       filter: ScanFilterPreset;
+      ocrText?: string;
+      signatureUri?: string | null;
       sizeBytes?: number;
     }[];
     layout: ScanPageLayout;
+    quality?: ScanQualityPreset;
     exportImmediately?: boolean;
   }) => {
     if (!opts.pages.length) return;
@@ -361,27 +370,50 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
     const fileName = `${baseTitle}.pdf`;
     const id = `scan-pdf-${now}`;
 
-    const totalBytes = opts.pages.reduce(
-      (sum, pg) => sum + (pg.sizeBytes || 184320),
-      0
-    );
-    const sizeFormatted =
-      totalBytes > 1048576
-        ? `${(totalBytes / 1048576).toFixed(2)} MB`
-        : `${Math.max(1, totalBytes / 1024).toFixed(1)} KB`;
+    let computedTotalBytes = 0;
 
     const persistedPages = await Promise.all(
       opts.pages.map(async (pg, idx) => {
         let safeUri = pg.uri;
+        let pageBytes = pg.sizeBytes || 184320;
         try {
-          safeUri = await persistImportedFile(
-            pg.uri,
-            pg.name || `scan-page-${idx + 1}.jpg`,
-            `${id}-p${idx + 1}`
-          );
+          if (pg.uri.startsWith('data:')) {
+            const saved = await persistBase64Image(
+              pg.uri,
+              pg.name || `scan-page-${idx + 1}.jpg`,
+              `${id}-p${idx + 1}`,
+              'image/jpeg'
+            );
+            safeUri = saved.uri;
+            pageBytes = saved.sizeBytes;
+          } else {
+            safeUri = await persistImportedFile(
+              pg.uri,
+              pg.name || `scan-page-${idx + 1}.jpg`,
+              `${id}-p${idx + 1}`
+            );
+          }
         } catch {
           safeUri = pg.uri;
         }
+
+        let safeOriginalUri: string | undefined;
+        if (pg.rawUri) {
+          try {
+            safeOriginalUri = pg.rawUri.startsWith('data:')
+              ? (await persistBase64Image(pg.rawUri, `raw-${idx + 1}.jpg`, `${id}-raw${idx + 1}`)).uri
+              : await persistImportedFile(pg.rawUri, `raw-${idx + 1}.jpg`, `${id}-raw${idx + 1}`);
+          } catch {
+            safeOriginalUri = pg.rawUri;
+          }
+        } else if (pg.uri.startsWith('data:')) {
+          // Mark as pixel-baked so PDF exporter doesn't double-apply CSS filters
+          safeOriginalUri = safeUri;
+        }
+
+        computedTotalBytes += pageBytes;
+        const cleanOcr = pg.ocrText?.trim();
+
         return {
           pageNumber: idx + 1,
           title:
@@ -389,21 +421,40 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
               ? baseTitle
               : `${baseTitle} — Page ${idx + 1}`,
           scanImageUri: safeUri,
+          scanOriginalUri: safeOriginalUri,
           scanRotation: pg.rotation,
           scanFilter: pg.filter,
+          ocrText: cleanOcr || undefined,
+          signatureImageUri: pg.signatureUri ? 'baked' : undefined,
           keyTerms: [
             { label: 'Source', value: pg.name || `Page ${idx + 1}` },
-            { label: 'Enhancement', value: pg.filter },
+            { label: 'Filter', value: pg.filter },
+            ...(opts.quality ? [{ label: 'Quality', value: opts.quality.toUpperCase() }] : []),
           ],
-          clauses: [
-            {
-              heading: `Page ${idx + 1}`,
-              text: 'Tap Edit to add a transcription or notes before exporting to PDF or Word.',
-            },
-          ],
+          clauses: cleanOcr
+            ? [
+                {
+                  heading: `Recognized Text (Page ${idx + 1})`,
+                  text: cleanOcr,
+                },
+              ]
+            : [
+                {
+                  heading: `Page ${idx + 1}`,
+                  text: 'Tap Edit to add a transcription or notes before exporting to PDF or Word.',
+                },
+              ],
         };
       })
     );
+
+    const totalBytes = Math.max(1024, computedTotalBytes);
+    const sizeFormatted =
+      totalBytes > 1048576
+        ? `${(totalBytes / 1048576).toFixed(2)} MB`
+        : `${Math.max(1, totalBytes / 1024).toFixed(1)} KB`;
+
+    const hasSignedPage = opts.pages.some((p) => Boolean(p.signatureUri));
 
     const scanned: UniversalFileItem = {
       id,
@@ -420,10 +471,11 @@ export function useWorkspace({ notify, onOpen }: WorkspaceOptions) {
       pdfData: {
         docId: `SCAN-${stamp}`,
         pageCount: persistedPages.length,
-        isSigned: false,
-        signerName: '',
+        isSigned: hasSignedPage,
+        signerName: hasSignedPage ? 'Hand-signed on scan' : '',
         signatureHash: '7f92c10e...39a81d44',
         scanLayout: opts.layout,
+        scanQuality: opts.quality || 'hd',
         pages: persistedPages,
       },
     };

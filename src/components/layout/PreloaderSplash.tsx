@@ -1,5 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { fontWeightStyle } from '../../theme/theme';
+import { FolioBrandMark } from '../icons/StudioIcons';
+import { EASE_OUT_STRONG, useReduceMotion } from '../ui/motion';
 
 interface PreloaderSplashProps {
   visible: boolean;
@@ -7,68 +10,89 @@ interface PreloaderSplashProps {
 }
 
 /**
- * Clean, quiet architectural launch screen.
- * No glowing neon blobs or bouncy AI-slop visuals — crisp mark, thin rule, instant dismiss.
+ * Minimalist architectural launch curtain (540ms total — effortless speed).
+ * Authored SVG mark + Plus Jakarta Sans wordmark + hairline optical thread.
  */
-export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({ visible, onComplete }) => {
+export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({
+  visible,
+  onComplete,
+}) => {
+  const reduceMotion = useReduceMotion();
   const enter = useRef(new Animated.Value(0)).current;
   const progress = useRef(new Animated.Value(0)).current;
   const exit = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (!visible) return;
+    if (reduceMotion) {
+      const tFast = setTimeout(onComplete, 120);
+      return () => clearTimeout(tFast);
+    }
+
     enter.setValue(0);
     progress.setValue(0);
     exit.setValue(1);
 
     Animated.timing(enter, {
       toValue: 1,
-      duration: 240,
-      easing: Easing.out(Easing.cubic),
+      duration: 220,
+      easing: EASE_OUT_STRONG,
       useNativeDriver: true,
     }).start();
 
     Animated.timing(progress, {
       toValue: 1,
-      duration: 620,
-      easing: Easing.out(Easing.cubic),
+      duration: 480,
+      easing: EASE_OUT_STRONG,
       useNativeDriver: true,
     }).start();
 
     const t = setTimeout(() => {
       Animated.timing(exit, {
         toValue: 0,
-        duration: 160,
-        easing: Easing.in(Easing.quad),
+        duration: 150,
+        easing: EASE_OUT_STRONG,
         useNativeDriver: true,
       }).start(() => onComplete());
-    }, 680);
+    }, 520);
 
-    return () => {
-      clearTimeout(t);
-    };
-  }, [visible, onComplete, enter, progress, exit]);
+    return () => clearTimeout(t);
+  }, [visible, onComplete, enter, progress, exit, reduceMotion]);
 
   if (!visible) return null;
 
   return (
     <Animated.View style={[styles.root, { opacity: exit }]}>
-      <Pressable style={styles.center} onPress={onComplete} accessibilityLabel="Skip intro">
+      <Pressable
+        style={styles.center}
+        onPress={onComplete}
+        accessibilityLabel="Skip intro"
+      >
         <Animated.View
           style={{
             alignItems: 'center',
             opacity: enter,
             transform: [
-              { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+              {
+                scale: enter.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.96, 1],
+                }),
+              },
+              {
+                translateY: enter.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [8, 0],
+                }),
+              },
             ],
           }}
         >
-          <View style={styles.logoShell}>
-            <Image source={require('../../../assets/icon.png')} style={styles.logo} />
-          </View>
-
-          <Text style={styles.wordmark}>Folio</Text>
-          <Text style={styles.tagline}>Document Studio</Text>
+          <FolioBrandMark size={64} accent="#688EFF" />
+          <Text style={[fontWeightStyle('700'), styles.wordmark]}>Folio</Text>
+          <Text style={[fontWeightStyle('500'), styles.tagline]}>
+            Universal Document Studio
+          </Text>
 
           <View style={styles.track}>
             <Animated.View
@@ -76,7 +100,12 @@ export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({ visible, onCom
                 styles.fill,
                 {
                   transform: [
-                    { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-132, 0] }) },
+                    {
+                      translateX: progress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-112, 0],
+                      }),
+                    },
                   ],
                 },
               ]}
@@ -84,7 +113,9 @@ export const PreloaderSplash: React.FC<PreloaderSplashProps> = ({ visible, onCom
           </View>
         </Animated.View>
 
-        <Text style={styles.footer}>Offline workspace</Text>
+        <Text style={[fontWeightStyle('500'), styles.footer]}>
+          On-device · Offline ready
+        </Text>
       </Pressable>
     </Animated.View>
   );
@@ -97,7 +128,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#0B0D12',
+    backgroundColor: '#0A0B0E',
     zIndex: 1000,
   },
   center: {
@@ -106,51 +137,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
-  logoShell: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: '#13161E',
-  },
-  logo: {
-    width: '100%',
-    height: '100%',
-  },
   wordmark: {
     marginTop: 18,
-    color: '#F1F4F9',
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.9,
+    color: '#F3F4F7',
+    fontSize: 27,
+    letterSpacing: -0.8,
   },
   tagline: {
     marginTop: 4,
-    color: '#6E778B',
+    color: '#6E768A',
     fontSize: 13.5,
-    fontWeight: '500',
   },
   track: {
     marginTop: 22,
-    width: 132,
-    height: 2.5,
+    width: 112,
+    height: 2,
     borderRadius: 2,
     overflow: 'hidden',
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
   fill: {
-    width: 132,
-    height: 2.5,
+    width: 112,
+    height: 2,
     borderRadius: 2,
-    backgroundColor: '#5B8DEF',
+    backgroundColor: '#688EFF',
   },
   footer: {
     position: 'absolute',
     bottom: 42,
-    color: 'rgba(241, 244, 249, 0.35)',
+    color: 'rgba(243, 244, 247, 0.34)',
     fontSize: 12,
-    fontWeight: '500',
+    letterSpacing: 0.2,
   },
 });

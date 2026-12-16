@@ -1196,6 +1196,32 @@ export function buildScannerEngineHtml(bgHex: string, accentHex: string): string
     }
   };
 
+  window.__processBatchRaw = function(reqId, b64, mime, preset, reqQuality, br, ct) {
+    var im = new Image();
+    im.onload = function() {
+      try {
+        var spec = qualitySpec(reqQuality || 'hd');
+        var sc = Math.min(1, spec.maxSide / Math.max(im.width, im.height));
+        var w = Math.max(64, Math.round(im.width * sc));
+        var h = Math.max(64, Math.round(im.height * sc));
+        var cIn = document.createElement('canvas');
+        cIn.width = w; cIn.height = h;
+        cIn.getContext('2d').drawImage(im, 0, 0, w, h);
+        var cOut = document.createElement('canvas');
+        applyPixelPipeline(cIn, cOut, preset || 'magic', br || 0, ct || 0);
+        var url = cOut.toDataURL('image/jpeg', spec.jpgQ);
+        var bytes = Math.round(((url.length - url.indexOf(',') - 1) * 3) / 4);
+        post({ type: 'baked', reqId: reqId, dataUrl: url, sizeBytes: bytes, width: w, height: h, quad: [] });
+      } catch (err) {
+        post({ type: 'baked', reqId: reqId, error: String((err && err.message) || err) });
+      }
+    };
+    im.onerror = function() {
+      post({ type: 'baked', reqId: reqId, error: 'Failed to decode batch image' });
+    };
+    im.src = 'data:' + (mime || 'image/jpeg') + ';base64,' + b64;
+  };
+
   resizeStage();
   post({ type: 'ready' });
 })();

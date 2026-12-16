@@ -11,6 +11,7 @@ import {
   UniversalFileItem,
   WordDocumentData,
 } from './file-types';
+import { base64ToBytes } from './bytes';
 import { readFileBase64 } from './original-file';
 
 export type ConvertibleTargetFormat = 'pdf' | 'word' | 'pptx' | 'excel';
@@ -713,12 +714,15 @@ export function splitPdfSinglePage(
   };
 }
 
-function cssFilterForScan(filter?: ScanFilterPreset): string {
+function cssFilterForScan(filter?: ScanFilterPreset, alreadyBaked?: boolean): string {
+  if (alreadyBaked) return 'none';
   switch (filter) {
     case 'magic':
       return 'contrast(1.22) brightness(1.05) saturate(1.16)';
     case 'bw':
       return 'grayscale(1) contrast(1.65) brightness(1.08)';
+    case 'lighten':
+      return 'brightness(1.12) contrast(1.06)';
     case 'grayscale':
       return 'grayscale(1) contrast(1.12)';
     default:
@@ -745,6 +749,9 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
   const watermarkText = item.pdfData?.watermark || '';
   const pdfPages = item.pdfData?.pages || [];
   const hasScannedImages = pdfPages.some((p) => Boolean(p.scanImageUri));
+  const docSigSrc = item.pdfData?.signatureImageUri
+    ? await resolveEmbeddableImageSrc(item.pdfData.signatureImageUri)
+    : '';
 
   if (item.category === 'pdf' && hasScannedImages) {
     const isFullBleed = item.pdfData?.scanLayout === 'full';
@@ -757,8 +764,14 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
 
     const scanPagesHtml = resolvedPages
       .map((p, idx) => {
-        const filterCss = cssFilterForScan(p.scanFilter);
+        const filterCss = cssFilterForScan(p.scanFilter, Boolean(p.scanOriginalUri));
         const rot = p.scanRotation ? `transform: rotate(${p.scanRotation}deg);` : '';
+        const isLastPage = idx === resolvedPages.length - 1;
+        const showDocSig =
+          isLastPage &&
+          item.pdfData?.isSigned &&
+          !p.signatureImageUri &&
+          Boolean(docSigSrc || item.pdfData?.signerName);
         const userClauses = (p.clauses || []).filter(
           (c) =>
             c.text &&
@@ -787,6 +800,14 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
                </div>`
             : ''
         }
+        ${
+          showDocSig
+            ? `<div class="scan-sig">
+                 ${docSigSrc ? `<img src="${escapeXml(docSigSrc)}" class="scan-sig-img" />` : ''}
+                 ${item.pdfData?.signerName ? `<div class="scan-sig-name">${escapeXml(item.pdfData.signerName)}</div>` : ''}
+               </div>`
+            : ''
+        }
         ${!isFullBleed ? `<div class="scan-footer">${idx + 1} / ${resolvedPages.length}</div>` : ''}
       </div>`;
       })
@@ -808,6 +829,9 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
     .scan-notes { width: 100%; margin-top: 10px; padding-top: 8px; border-top: 1px solid #E2E8F0; font-size: 11px; color: #334155; }
     .scan-note-title { font-weight: 700; margin-bottom: 4px; color: #0F172A; }
     .scan-notes p { margin: 0 0 4px 0; }
+    .scan-sig { align-self: flex-end; margin-top: 6px; padding: 4px 10px; text-align: right; }
+    .scan-sig-img { max-height: 54px; max-width: 170px; display: block; margin-left: auto; }
+    .scan-sig-name { font-size: 11px; font-style: italic; color: #0F172A; border-top: 1px solid #94A3B8; padding-top: 2px; margin-top: 2px; }
     .scan-footer { margin-top: 6px; font-size: 10px; color: #64748B; text-align: center; }
   </style>
 </head>
@@ -973,9 +997,18 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
   }
 
   ${
-    item.pdfData?.isSigned && item.pdfData.signerName
+    item.pdfData?.isSigned && (docSigSrc || item.pdfData.signerName)
       ? `<div class="sig-box">
-           <div class="sig-name">${escapeXml(item.pdfData.signerName)}</div>
+           ${
+             docSigSrc
+               ? `<img src="${escapeXml(docSigSrc)}" style="max-height: 58px; max-width: 190px; display: block; margin: 0 0 6px auto;" />`
+               : ''
+           }
+           ${
+             item.pdfData.signerName
+               ? `<div class="sig-name">${escapeXml(item.pdfData.signerName)}</div>`
+               : ''
+           }
            <div class="sig-meta">Signed digitally${
              item.pdfData.signatureHash ? ` · ${escapeXml(item.pdfData.signatureHash)}` : ''
            }</div>
@@ -987,6 +1020,63 @@ export async function generatePdfFileUri(item: UniversalFileItem): Promise<strin
 
   const printResult = await Print.printToFileAsync({ html });
   return printResult.uri;
+}
+
+/**
+ * Exports or shares a scanned page image directly as a JPEG file on Android/iOS or Web.
+ */
+export async function exportAndShareImageFile(
+  imageUri: string,
+  outFilename: string
+): Promise<{ success: boolean; message: string; uri?: string }> {
+  try {
+    const cleanName = outFilename.toLowerCase().endsWith('.jpg') || outFilename.toLowerCase().endsWith('.jpeg')
+      ? outFilename
+      : `${outFilename.replace(/\.[^.]+$/, '')}.jpg`;
+    const b64 = await readFileBase64(imageUri);
+    const bytes = base64ToBytes(b64);
+
+    if (Platform.OS === 'web') {
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = cleanName;
+      a.click();
+      return {
+        success: true,
+        message: `Saved ${cleanName} to Downloads`,
+        uri: url,
+      };
+    }
+
+    const targetFile = new FileSystem.File(FileSystem.Paths.cache, cleanName);
+    await targetFile.write(bytes);
+
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(targetFile.uri, {
+        mimeType: 'image/jpeg',
+        dialogTitle: `Share ${cleanName}`,
+      });
+      return {
+        success: true,
+        message: `Shared ${cleanName}`,
+        uri: targetFile.uri,
+      };
+    }
+
+    return {
+      success: true,
+      message: `Saved ${cleanName} locally`,
+      uri: targetFile.uri,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Image export failed';
+    return {
+      success: false,
+      message: `Export error: ${msg}`,
+    };
+  }
 }
 
 /**
