@@ -11,6 +11,16 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+} from '@expo-google-fonts/plus-jakarta-sans';
+import {
+  JetBrainsMono_500Medium,
+  JetBrainsMono_600SemiBold,
+} from '@expo-google-fonts/jetbrains-mono';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UniversalFileItem, whenLabel } from './src/core/file-types';
@@ -55,8 +65,8 @@ const FadeIn: React.FC<{ children: React.ReactNode; style?: object }> = ({ child
   useEffect(() => {
     Animated.timing(v, {
       toValue: 1,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
+      duration: 200,
+      easing: Easing.bezier(0.23, 1, 0.32, 1),
       useNativeDriver: Platform.OS !== 'web',
     }).start();
   }, [v]);
@@ -66,7 +76,7 @@ const FadeIn: React.FC<{ children: React.ReactNode; style?: object }> = ({ child
         style,
         {
           opacity: v,
-          transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+          transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }],
         },
       ]}
     >
@@ -96,8 +106,17 @@ function Root() {
   const layout = useLayout();
   const { isPhone, navMode, gutter, contentMaxWidth } = layout;
 
-  // Preload icon fonts so icons never flash as empty boxes
-  const [fontsReady, fontError] = useFonts({ ...Feather.font, ...MaterialCommunityIcons.font });
+  // Preload custom offline typography + icon fonts so nothing flashes unstyled
+  const [fontsReady, fontError] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    JetBrainsMono_500Medium,
+    JetBrainsMono_600SemiBold,
+    ...Feather.font,
+    ...MaterialCommunityIcons.font,
+  });
   const [fontWaitOver, setFontWaitOver] = useState(false);
   useEffect(() => {
     // Never block the UI for long if a font is slow or fails to load
@@ -426,7 +445,12 @@ function Root() {
         ) : null}
 
         {fontsLoaded && showBottomBar ? (
-          <BottomTabBar activeTab={activeTab} onSelectTab={goTab} onCreate={openCreate} />
+          <BottomTabBar
+            activeTab={activeTab}
+            createOpen={createOpen}
+            onSelectTab={goTab}
+            onCreate={openCreate}
+          />
         ) : null}
 
         <Toast toast={toast} bottomOffset={toastOffset} />
@@ -436,17 +460,22 @@ function Root() {
       <BottomSheet
         visible={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create or open"
-        subtitle="Start something new or bring in a file"
+        title="New"
+        subtitle="Scan paper, open a file, or start blank"
       >
         <View style={{ flexDirection: 'row', gap: SPACE.sm, paddingHorizontal: SPACE.sm, marginBottom: SPACE.md }}>
-          <Button label="Open file" icon="folder-plus" flex onPress={() => closeSheetsThen(ws.pickFile)} />
           <Button
-            label="Scan PDF"
+            label="Scan"
             icon="camera"
-            variant="secondary"
             flex
             onPress={() => closeSheetsThen(() => setScanOpen(true))}
+          />
+          <Button
+            label="Open file"
+            icon="folder-plus"
+            variant="secondary"
+            flex
+            onPress={() => closeSheetsThen(ws.pickFile)}
           />
         </View>
         <Overline style={{ paddingHorizontal: SPACE.md, marginTop: SPACE.sm, marginBottom: SPACE.xs }}>

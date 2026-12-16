@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -13,18 +12,25 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeContext';
 import { useLayout } from '../../theme/useLayout';
-import { elevation, RADIUS, SPACE, TYPE } from '../../theme/theme';
+import {
+  elevation,
+  fontWeightStyle,
+  RADIUS,
+  SPACE,
+  TAP,
+  TYPE,
+} from '../../theme/theme';
+import { EASE_DRAWER, EASE_OUT_STRONG, useReduceMotion } from './motion';
 import { FeatherName, Touchable } from './primitives';
 
 /* --------------------------------------------------------------------------
-   Toast — slides up from the bottom, above the tab bar
+   Toast / Snackbar — Material 3 & Sonner-inspired tactile feedback capsule
    -------------------------------------------------------------------------- */
 
 export interface ToastState {
   id: number;
   message: string;
   tone?: 'success' | 'info' | 'error';
-  /** Optional inline action, e.g. Undo */
   action?: { label: string; onPress: () => void };
 }
 
@@ -34,25 +40,33 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
 }) => {
   const theme = useTheme();
   const { isPhone } = useLayout();
+  const reduceMotion = useReduceMotion();
   const anim = useRef(new Animated.Value(0)).current;
   const [visible, setVisible] = useState<ToastState | null>(null);
 
   useEffect(() => {
     if (toast) {
       setVisible(toast);
+      if (reduceMotion) {
+        anim.setValue(1);
+        return;
+      }
       anim.setValue(0);
-      Animated.spring(anim, {
+      Animated.timing(anim, {
         toValue: 1,
-        damping: 18,
-        stiffness: 220,
-        mass: 0.8,
+        duration: 210,
+        easing: EASE_OUT_STRONG,
         useNativeDriver: true,
       }).start();
     } else if (visible) {
+      if (reduceMotion) {
+        setVisible(null);
+        return;
+      }
       Animated.timing(anim, {
         toValue: 0,
-        duration: 160,
-        easing: Easing.in(Easing.quad),
+        duration: 140,
+        easing: EASE_OUT_STRONG,
         useNativeDriver: true,
       }).start(() => setVisible(null));
     }
@@ -62,8 +76,9 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
   if (!visible) return null;
   const tone = visible.tone || 'success';
   const iconName: FeatherName =
-    tone === 'error' ? 'alert-circle' : tone === 'info' ? 'info' : 'check-circle';
-  const iconColor = tone === 'error' ? theme.danger : tone === 'info' ? theme.accent : theme.success;
+    tone === 'error' ? 'alert-circle' : tone === 'info' ? 'info' : 'check';
+  const iconColor =
+    tone === 'error' ? '#FF707A' : tone === 'info' ? '#85A6FF' : '#3DE08E';
 
   return (
     <View
@@ -80,36 +95,59 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
       ]}
     >
       <Animated.View
-        // Only an actionable toast takes touches; plain toasts never block the UI
         pointerEvents={visible.action ? 'auto' : 'none'}
         accessibilityLiveRegion="polite"
         style={[
           {
-            maxWidth: 440,
-            minHeight: 48,
+            maxWidth: 420,
+            minHeight: TAP,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 10,
             paddingLeft: 14,
-            paddingRight: visible.action ? 6 : 18,
-            paddingVertical: visible.action ? 6 : 12,
-            borderRadius: RADIUS.lg,
-            backgroundColor: theme.isDark ? '#1B202C' : '#0F172A',
+            paddingRight: visible.action ? 8 : 18,
+            paddingVertical: visible.action ? 6 : 11,
+            borderRadius: RADIUS.pill,
+            backgroundColor: theme.isDark ? '#1D202A' : '#161820',
             borderWidth: 1,
-            borderColor: 'rgba(255,255,255,0.08)',
+            borderColor: 'rgba(255,255,255,0.09)',
             opacity: anim,
             transform: [
-              { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
-              { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+              {
+                translateY: anim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [14, 0],
+                }),
+              },
+              {
+                scale: anim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.96, 1],
+                }),
+              },
             ],
           },
           elevation(theme, 3),
         ]}
       >
-        <Feather name={iconName} size={18} color={iconColor} />
+        <View
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 11,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: 'rgba(255,255,255,0.08)',
+          }}
+        >
+          <Feather name={iconName} size={13} color={iconColor} />
+        </View>
         <Text
           numberOfLines={2}
-          style={{ color: '#F1F4F9', fontSize: 13.5, fontWeight: '600', flexShrink: 1 }}
+          style={[
+            fontWeightStyle('500'),
+            { color: '#F3F4F7', fontSize: 13.5, flexShrink: 1 },
+          ]}
         >
           {visible.message}
         </Text>
@@ -118,18 +156,23 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
             onPress={visible.action.onPress}
             accessibilityRole="button"
             accessibilityLabel={visible.action.label}
-            hitSlop={6}
+            hitSlop={8}
             style={{
               height: 34,
-              paddingHorizontal: 12,
+              paddingHorizontal: 13,
               marginLeft: 4,
-              borderRadius: RADIUS.sm,
+              borderRadius: RADIUS.pill,
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: 'rgba(91, 141, 239, 0.22)',
+              backgroundColor: 'rgba(104, 142, 255, 0.22)',
             }}
           >
-            <Text style={{ color: '#93B9FF', fontSize: 13.5, fontWeight: '700', letterSpacing: 0.1 }}>
+            <Text
+              style={[
+                fontWeightStyle('600'),
+                { color: '#A3BEFF', fontSize: 13 },
+              ]}
+            >
               {visible.action.label}
             </Text>
           </Touchable>
@@ -140,7 +183,7 @@ export const Toast: React.FC<{ toast: ToastState | null; bottomOffset: number }>
 };
 
 /* --------------------------------------------------------------------------
-   BottomSheet — modal sheet on phones, centered dialog on larger screens
+   BottomSheet — iOS/Ionic cubic-bezier(0.32, 0.72, 0, 1) fluid sheet
    -------------------------------------------------------------------------- */
 
 interface BottomSheetProps {
@@ -161,24 +204,33 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const theme = useTheme();
   const { isPhone, height } = useLayout();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
   const anim = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
 
   useEffect(() => {
     if (visible) {
       setMounted(true);
-      Animated.spring(anim, {
+      if (reduceMotion) {
+        anim.setValue(1);
+        return;
+      }
+      Animated.timing(anim, {
         toValue: 1,
-        damping: 22,
-        stiffness: 240,
-        mass: 0.9,
+        duration: 280,
+        easing: EASE_DRAWER,
         useNativeDriver: true,
       }).start();
     } else if (mounted) {
+      if (reduceMotion) {
+        anim.setValue(0);
+        setMounted(false);
+        return;
+      }
       Animated.timing(anim, {
         toValue: 0,
         duration: 180,
-        easing: Easing.in(Easing.quad),
+        easing: EASE_OUT_STRONG,
         useNativeDriver: true,
       }).start(() => setMounted(false));
     }
@@ -188,14 +240,20 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   if (!mounted) return null;
 
   const sheetTransform = isPhone
-    ? [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }]
+    ? [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [380, 0] }) }]
     : [
-        { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) },
-        { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+        { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+        { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
       ];
 
   return (
-    <Modal transparent visible={mounted} onRequestClose={onClose} animationType="none" statusBarTranslucent>
+    <Modal
+      transparent
+      visible={mounted}
+      onRequestClose={onClose}
+      animationType="none"
+      statusBarTranslucent
+    >
       <View
         style={{
           flex: 1,
@@ -213,7 +271,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           style={[
             {
               width: '100%',
-              maxWidth: isPhone ? undefined : 520,
+              maxWidth: isPhone ? undefined : 500,
               maxHeight: height * 0.88,
               backgroundColor: theme.card,
               borderTopLeftRadius: RADIUS.xxl,
@@ -228,9 +286,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           ]}
         >
           {isPhone ? (
-            <View style={{ alignItems: 'center', paddingTop: 10 }}>
+            <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 2 }}>
               <View
-                style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: theme.borderStrong }}
+                style={{
+                  width: 36,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: theme.borderStrong,
+                }}
               />
             </View>
           ) : null}
@@ -238,7 +301,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             <View
               style={{
                 flexDirection: 'row',
-                alignItems: 'flex-start',
+                alignItems: 'center',
                 paddingHorizontal: SPACE.xl,
                 paddingTop: isPhone ? SPACE.md : SPACE.xl,
                 paddingBottom: SPACE.md,
@@ -248,17 +311,19 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[TYPE.headline, { color: theme.text }]}>{title}</Text>
                 {subtitle ? (
-                  <Text style={[TYPE.caption, { color: theme.muted, marginTop: 3 }]}>{subtitle}</Text>
+                  <Text style={[TYPE.caption, { color: theme.muted, marginTop: 2 }]}>
+                    {subtitle}
+                  </Text>
                 ) : null}
               </View>
               <Touchable
                 onPress={onClose}
                 accessibilityLabel="Close"
-                hitSlop={8}
+                hitSlop={10}
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: theme.cardAlt,
@@ -282,7 +347,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 };
 
 /* --------------------------------------------------------------------------
-   SheetAction — one row inside a BottomSheet
+   SheetAction — 48dp+ touch-ergonomic row inside BottomSheet
    -------------------------------------------------------------------------- */
 
 interface SheetActionProps {
@@ -322,8 +387,8 @@ export const SheetAction: React.FC<SheetActionProps> = ({
         gap: 14,
         paddingHorizontal: SPACE.md,
         paddingVertical: 10,
-        borderRadius: RADIUS.lg,
-        minHeight: 60,
+        borderRadius: RADIUS.md,
+        minHeight: 58,
       }}
       pressedStyle={{ backgroundColor: theme.cardAlt, opacity: 1 }}
       hoverStyle={{ backgroundColor: theme.cardAlt }}
@@ -331,21 +396,31 @@ export const SheetAction: React.FC<SheetActionProps> = ({
       {leading || (
         <View
           style={{
-            width: 42,
-            height: 42,
-            borderRadius: RADIUS.md,
+            width: 40,
+            height: 40,
+            borderRadius: RADIUS.sm,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: bg,
           }}
         >
-          <Feather name={icon} size={19} color={fg} />
+          <Feather name={icon} size={18} color={fg} />
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[TYPE.subhead, { color: destructive ? theme.danger : theme.text }]}>{label}</Text>
+        <Text
+          style={[
+            TYPE.subhead,
+            { color: destructive ? theme.danger : theme.text },
+          ]}
+        >
+          {label}
+        </Text>
         {description ? (
-          <Text numberOfLines={2} style={[TYPE.caption, { color: theme.muted, marginTop: 2 }]}>
+          <Text
+            numberOfLines={2}
+            style={[TYPE.caption, { color: theme.muted, marginTop: 2 }]}
+          >
             {description}
           </Text>
         ) : null}

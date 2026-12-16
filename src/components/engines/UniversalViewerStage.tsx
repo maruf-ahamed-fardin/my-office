@@ -448,7 +448,6 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
       <View
         style={[
           styles.headerCard,
-          elevation(theme, 1),
           {
             backgroundColor: theme.card,
             borderColor: isEditing ? theme.accent : theme.border,

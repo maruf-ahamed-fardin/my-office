@@ -1,11 +1,25 @@
 import React from 'react';
-import { Image, Platform, Switch, Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
 import { UniversalFileItem } from '../core/file-types';
 import { ThemePreference } from '../core/persistence';
 import { useTheme } from '../theme/ThemeContext';
 import { useLayout } from '../theme/useLayout';
-import { NATIVE_FORMAT_PALETTE, RADIUS, SPACE, TYPE } from '../theme/theme';
-import { Card, ListRow, Overline, PageHeader, Segmented } from '../components/ui/primitives';
+import {
+  fontWeightStyle,
+  NATIVE_FORMAT_PALETTE,
+  RADIUS,
+  SPACE,
+  TABULAR_NUMS,
+  TYPE,
+} from '../theme/theme';
+import { FolioBrandMark } from '../components/icons/StudioIcons';
+import {
+  Card,
+  ListRow,
+  Overline,
+  PageHeader,
+  Segmented,
+} from '../components/ui/primitives';
 
 interface SettingsScreenProps {
   files: UniversalFileItem[];
@@ -20,14 +34,32 @@ interface SettingsScreenProps {
 }
 
 const CAPABILITIES = [
-  { icon: 'wifi-off' as const, title: '100% Offline viewers', desc: 'PDF, Word, Slides & Sheets run on-device with no internet' },
-  { icon: 'camera' as const, title: 'Photo-to-PDF scanner', desc: 'Snap or pick multiple photos to compile enhanced PDFs' },
-  { icon: 'hard-drive' as const, title: 'Auto-saved workspace', desc: 'All edits and imports are stored locally on your device' },
-  { icon: 'refresh-cw' as const, title: 'Format compiler', desc: 'Convert between PDF, Word, Slides and Excel offline' },
-  { icon: 'printer' as const, title: 'Print & share', desc: 'Export real documents via the system share sheet' },
+  {
+    icon: 'wifi-off' as const,
+    title: '100% Offline engines',
+    desc: 'PDF, Word, Slides & Sheets render locally without internet',
+  },
+  {
+    icon: 'maximize' as const,
+    title: 'CamScanner Pro Studio',
+    desc: '4-corner deskew, Magic Color, 2-sided ID Card, ink sign & OCR',
+  },
+  {
+    icon: 'hard-drive' as const,
+    title: 'Private device storage',
+    desc: 'Every edit, signature and scan stays strictly on your phone',
+  },
+  {
+    icon: 'repeat' as const,
+    title: 'Universal format compiler',
+    desc: 'Convert seamlessly between PDF, Word, Slides and Excel',
+  },
 ];
 
-const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+const Group: React.FC<{ title: string; children: React.ReactNode }> = ({
+  title,
+  children,
+}) => (
   <View style={{ gap: SPACE.sm }}>
     <Overline style={{ paddingHorizontal: 4 }}>{title}</Overline>
     <Card padding={0} style={{ overflow: 'hidden' }}>
@@ -51,7 +83,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const { isPhone } = useLayout();
   const totalBytes = files.reduce((s, f) => s + (f.sizeBytes || 0), 0);
   const totalLabel =
-    totalBytes > 1048576 ? `${(totalBytes / 1048576).toFixed(1)} MB` : `${(totalBytes / 1024).toFixed(0)} KB`;
+    totalBytes > 1048576
+      ? `${(totalBytes / 1048576).toFixed(1)} MB`
+      : `${(totalBytes / 1024).toFixed(0)} KB`;
 
   const byCategory = Object.entries(
     files.reduce<Record<string, number>>((acc, f) => {
@@ -64,27 +98,42 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
   return (
     <View style={{ gap: SPACE.xxl }}>
-      <PageHeader title="Settings" subtitle="Personalize Folio and manage your workspace" />
+      <PageHeader
+        title="Settings"
+        subtitle="Appearance, offline storage & preferences"
+      />
 
-      <View style={{ flexDirection: columns ? 'row' : 'column', gap: SPACE.xxl, alignItems: 'flex-start' }}>
-        <View style={{ flex: columns ? 1 : undefined, alignSelf: 'stretch', gap: SPACE.xxl }}>
+      <View
+        style={{
+          flexDirection: columns ? 'row' : 'column',
+          gap: SPACE.xxl,
+          alignItems: 'flex-start',
+        }}
+      >
+        <View
+          style={{
+            flex: columns ? 1 : undefined,
+            alignSelf: 'stretch',
+            gap: SPACE.xxl,
+          }}
+        >
           <Group title="Appearance">
             <View style={{ padding: SPACE.lg, gap: SPACE.md }}>
-              <Text style={[TYPE.subhead, { color: theme.text }]}>Theme</Text>
+              <Text style={[TYPE.subhead, { color: theme.text }]}>Color theme</Text>
               <Segmented<ThemePreference>
                 value={themePreference}
                 onChange={onChangeTheme}
                 options={[
-                  { value: 'system', label: 'System', icon: 'smartphone' },
-                  { value: 'light', label: 'Light', icon: 'sun' },
-                  { value: 'dark', label: 'Dark', icon: 'moon' },
+                  { value: 'system', label: 'Auto', icon: 'smartphone' },
+                  { value: 'light', label: 'Paper', icon: 'sun' },
+                  { value: 'dark', label: 'Obsidian', icon: 'moon' },
                 ]}
               />
             </View>
             <ListRow
               icon="play-circle"
-              title="Show intro on launch"
-              subtitle="Play the short welcome animation when Folio opens"
+              title="Launch curtain"
+              subtitle="Show minimalist brand mark when opening Folio"
               right={
                 <Switch
                   value={showIntro}
@@ -98,8 +147,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             {Platform.OS !== 'web' ? (
               <ListRow
                 icon="smartphone"
-                title="Haptic feedback"
-                subtitle="Gentle vibrations for taps, selections and confirmations"
+                title="Tactile haptics"
+                subtitle="Subtle physical feedback on actions and confirmations"
                 right={
                   <Switch
                     value={haptics}
@@ -113,20 +162,23 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             ) : null}
           </Group>
 
-          <Group title="Workspace">
+          <Group title="On-Device Storage">
             <View style={{ padding: SPACE.lg, gap: SPACE.md }}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-                <Text style={[TYPE.title, { color: theme.text }]}>{files.length}</Text>
-                <Text style={[TYPE.callout, { color: theme.muted }]}>files · {totalLabel}</Text>
+                <Text style={[TYPE.title, TABULAR_NUMS, { color: theme.text }]}>
+                  {files.length}
+                </Text>
+                <Text style={[TYPE.callout, TABULAR_NUMS, { color: theme.muted }]}>
+                  documents · {totalLabel} stored locally
+                </Text>
               </View>
-              {/* Composition bar */}
               <View
                 style={{
-                  height: 10,
+                  height: 8,
                   borderRadius: RADIUS.pill,
                   overflow: 'hidden',
                   flexDirection: 'row',
-                  backgroundColor: theme.sunken,
+                  backgroundColor: theme.cardAlt,
                   gap: 2,
                 }}
               >
@@ -135,18 +187,47 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     key={cat}
                     style={{
                       flex: n,
-                      backgroundColor: NATIVE_FORMAT_PALETTE[cat as keyof typeof NATIVE_FORMAT_PALETTE].solidHex,
+                      backgroundColor:
+                        NATIVE_FORMAT_PALETTE[
+                          cat as keyof typeof NATIVE_FORMAT_PALETTE
+                        ].solidHex,
                     }}
                   />
                 ))}
               </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  columnGap: 14,
+                  rowGap: 6,
+                }}
+              >
                 {byCategory.map(([cat, n]) => {
-                  const p = NATIVE_FORMAT_PALETTE[cat as keyof typeof NATIVE_FORMAT_PALETTE];
+                  const p =
+                    NATIVE_FORMAT_PALETTE[
+                      cat as keyof typeof NATIVE_FORMAT_PALETTE
+                    ];
                   return (
-                    <View key={cat} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.solidHex }} />
-                      <Text style={[TYPE.caption, { color: theme.subtext }]}>
+                    <View
+                      key={cat}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                    >
+                      <View
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 3.5,
+                          backgroundColor: p.solidHex,
+                        }}
+                      />
+                      <Text
+                        style={[
+                          TYPE.caption,
+                          TABULAR_NUMS,
+                          { color: theme.subtext },
+                        ]}
+                      >
                         {p.label} {n}
                       </Text>
                     </View>
@@ -156,8 +237,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </View>
             <ListRow
               icon="rotate-ccw"
-              title="Restore sample files"
-              subtitle="Replace your workspace with the original demo files"
+              title="Restore sample workspace"
+              subtitle="Reset library back to original starter documents"
               onPress={onResetWorkspace}
               destructive
               last
@@ -165,8 +246,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </Group>
         </View>
 
-        <View style={{ flex: columns ? 1 : undefined, alignSelf: 'stretch', gap: SPACE.xxl }}>
-          <Group title="What Folio can do">
+        <View
+          style={{
+            flex: columns ? 1 : undefined,
+            alignSelf: 'stretch',
+            gap: SPACE.xxl,
+          }}
+        >
+          <Group title="Capabilities">
             {CAPABILITIES.map((c, i) => (
               <ListRow
                 key={c.title}
@@ -183,11 +270,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       paddingHorizontal: 8,
                       paddingVertical: 3,
                       borderRadius: RADIUS.pill,
-                      backgroundColor: theme.isDark ? 'rgba(34,197,94,0.14)' : 'rgba(22,163,74,0.10)',
+                      backgroundColor: theme.isDark
+                        ? 'rgba(34, 197, 126, 0.14)'
+                        : 'rgba(20, 128, 74, 0.09)',
                     }}
                   >
-                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.success }} />
-                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: theme.success }}>Ready</Text>
+                    <View
+                      style={{
+                        width: 5.5,
+                        height: 5.5,
+                        borderRadius: 3,
+                        backgroundColor: theme.success,
+                      }}
+                    />
+                    <Text
+                      style={[
+                        fontWeightStyle('600'),
+                        { fontSize: 11, color: theme.success },
+                      ]}
+                    >
+                      Active
+                    </Text>
                   </View>
                 }
               />
@@ -195,17 +298,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </Group>
 
           <Group title="About">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: SPACE.lg }}>
-              <Image
-                source={require('../../assets/icon.png')}
-                style={{ width: 52, height: 52, borderRadius: 16 }}
-              />
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 14,
+                padding: SPACE.lg,
+              }}
+            >
+              <FolioBrandMark size={46} accent={theme.accent} />
               <View style={{ flex: 1 }}>
                 <Text style={[TYPE.headline, { color: theme.text }]}>Folio</Text>
-                <Text style={[TYPE.caption, { color: theme.muted }]}>Version 3.1 · Offline Office Studio</Text>
+                <Text style={[TYPE.caption, { color: theme.muted, marginTop: 1 }]}>
+                  Version 4.0 · Universal Document Atelier
+                </Text>
               </View>
             </View>
-            <ListRow icon="film" title="Replay intro" onPress={onReplayIntro} last />
+            <ListRow
+              icon="film"
+              title="Replay launch curtain"
+              onPress={onReplayIntro}
+              last
+            />
           </Group>
         </View>
       </View>

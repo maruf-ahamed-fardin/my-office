@@ -12,7 +12,7 @@ export interface LayoutInfo {
   isTablet: boolean;
   isDesktop: boolean;
   navMode: NavMode;
-  /** Horizontal page padding */
+  /** Breathable horizontal page padding matched to Android/Apple window size class */
   gutter: number;
   /** Max readable width for the content column */
   contentMaxWidth: number;
@@ -20,14 +20,16 @@ export interface LayoutInfo {
   navWidth: number;
 }
 
-export const SIDEBAR_WIDTH = 248;
-export const RAIL_WIDTH = 84;
+export const SIDEBAR_WIDTH = 244;
+export const RAIL_WIDTH = 80;
 
 export function useLayout(): LayoutInfo {
   const { width, height } = useWindowDimensions();
 
+  // Android Material Window Size Classes:
+  // compact (<360dp small phones / split-screen), phone (360-699dp), tablet/foldable (700-1079dp), desktop (>=1080dp)
   const bp: Breakpoint =
-    width < 380 ? 'compact' : width < 700 ? 'phone' : width < 1100 ? 'tablet' : 'desktop';
+    width < 365 ? 'compact' : width < 700 ? 'phone' : width < 1080 ? 'tablet' : 'desktop';
 
   const navMode: NavMode = bp === 'desktop' ? 'sidebar' : bp === 'tablet' ? 'rail' : 'bottom';
   const navWidth = navMode === 'sidebar' ? SIDEBAR_WIDTH : navMode === 'rail' ? RAIL_WIDTH : 0;
@@ -42,7 +44,7 @@ export function useLayout(): LayoutInfo {
     isDesktop: bp === 'desktop',
     navMode,
     navWidth,
-    gutter: bp === 'compact' ? 14 : bp === 'phone' ? 18 : bp === 'tablet' ? 28 : 40,
-    contentMaxWidth: 1180,
+    gutter: bp === 'compact' ? 16 : bp === 'phone' ? 20 : bp === 'tablet' ? 32 : 44,
+    contentMaxWidth: 1140,
   };
 }

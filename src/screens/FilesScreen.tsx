@@ -7,7 +7,14 @@ import { BottomSheet, SheetAction } from '../components/ui/overlays';
 import { FileCategory, UniversalFileItem } from '../core/file-types';
 import { useTheme } from '../theme/ThemeContext';
 import { useLayout } from '../theme/useLayout';
-import { NATIVE_FORMAT_PALETTE, RADIUS, SPACE, TYPE } from '../theme/theme';
+import {
+  fontWeightStyle,
+  NATIVE_FORMAT_PALETTE,
+  RADIUS,
+  SPACE,
+  TABULAR_NUMS,
+  TYPE,
+} from '../theme/theme';
 import { FileCard, FileRow } from '../components/files/FileItems';
 import {
   Button,
@@ -36,11 +43,16 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'code', label: 'Code' },
 ];
 
-const SORTS: { id: FilesSort; label: string; desc: string; icon: 'clock' | 'type' | 'hard-drive' | 'layers' }[] = [
-  { id: 'recent', label: 'Recent', desc: 'Most recently added or opened first', icon: 'clock' },
+const SORTS: {
+  id: FilesSort;
+  label: string;
+  desc: string;
+  icon: 'clock' | 'type' | 'hard-drive' | 'layers';
+}[] = [
+  { id: 'recent', label: 'Recent', desc: 'Most recently edited or opened first', icon: 'clock' },
   { id: 'name', label: 'Name', desc: 'Alphabetical, A to Z', icon: 'type' },
   { id: 'size', label: 'Size', desc: 'Largest files first', icon: 'hard-drive' },
-  { id: 'type', label: 'Type', desc: 'Grouped by file format', icon: 'layers' },
+  { id: 'type', label: 'Format', desc: 'Grouped by document category', icon: 'layers' },
 ];
 
 function sortFiles(list: UniversalFileItem[], sort: FilesSort) {
@@ -53,8 +65,9 @@ function sortFiles(list: UniversalFileItem[], sort: FilesSort) {
   else
     copy.sort(
       (a, b) =>
-        (NATIVE_FORMAT_PALETTE[a.category]?.label || '').localeCompare(NATIVE_FORMAT_PALETTE[b.category]?.label || '') ||
-        byName(a, b)
+        (NATIVE_FORMAT_PALETTE[a.category]?.label || '').localeCompare(
+          NATIVE_FORMAT_PALETTE[b.category]?.label || ''
+        ) || byName(a, b)
     );
   return copy;
 }
@@ -69,9 +82,7 @@ interface FilesScreenProps {
   onMore: (f: UniversalFileItem) => void;
   onToggleStar: (id: string) => void;
   onPickFile: () => void;
-  /** Filter to start on (e.g. "starred" when coming from Home) */
   initialFilter?: FilesFilter;
-  /** Focus the search field on arrival (Home's search entry) */
   focusSearch?: boolean;
 }
 
@@ -103,7 +114,9 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
     return c;
   }, [files]);
 
-  const visibleFilters = FILTERS.filter((f) => f.id === 'all' || f.id === 'starred' || counts[f.id]);
+  const visibleFilters = FILTERS.filter(
+    (f) => f.id === 'all' || f.id === 'starred' || counts[f.id]
+  );
 
   const filteredUnsorted = files.filter((f) => {
     const matchCat =
@@ -120,14 +133,18 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
   const sortLabel = SORTS.find((x) => x.id === sort)?.label || 'Recent';
 
   return (
-    <View style={{ gap: SPACE.xl }}>
+    <View style={{ gap: SPACE.lg + 2 }}>
       <PageHeader
-        title="Files"
-        subtitle={`${files.length} files in your workspace`}
+        title="Library"
+        subtitle={`${files.length} on-device documents`}
         right={
-          isPhone ? null : (
-            <Button label="Upload" icon="upload" variant="secondary" size="md" onPress={onPickFile} />
-          )
+          <Button
+            label={isCompact ? 'Open' : 'Open file'}
+            icon="folder-plus"
+            variant="secondary"
+            size="sm"
+            onPress={onPickFile}
+          />
         }
       />
 
@@ -135,14 +152,14 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
         <SearchBar
           value={query}
           onChangeText={setQuery}
-          placeholder="Search files…"
+          placeholder="Find by name or format…"
           autoFocus={focusSearch}
           style={{ flex: 1, minWidth: 0 }}
         />
         <Segmented
           value={layoutMode}
           onChange={onChangeLayout}
-          style={{ width: isCompact ? 80 : isPhone ? 92 : 196, flexShrink: 0 }}
+          style={{ width: isCompact ? 80 : isPhone ? 90 : 176, flexShrink: 0 }}
           options={
             isPhone
               ? [
@@ -181,9 +198,15 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
       </ScrollView>
 
       {/* Result count + sort */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -SPACE.xs }}>
-        <Text style={[TYPE.caption, { color: theme.muted }]}>
-          {filtered.length} {filtered.length === 1 ? 'file' : 'files'}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Text style={[TYPE.caption, TABULAR_NUMS, { color: theme.muted }]}>
+          Showing {filtered.length} {filtered.length === 1 ? 'document' : 'documents'}
         </Text>
         <Touchable
           onPress={() => {
@@ -194,18 +217,27 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
           accessibilityLabel={`Sort by ${sortLabel}`}
           hitSlop={8}
           style={{
-            height: 34,
-            paddingHorizontal: 12,
+            height: 36,
+            paddingHorizontal: 13,
             borderRadius: RADIUS.pill,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 6,
-            backgroundColor: theme.cardAlt,
+            backgroundColor: theme.card,
+            borderWidth: 1,
+            borderColor: theme.border,
           }}
         >
-          <Feather name="sliders" size={14} color={theme.subtext} />
-          <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>{sortLabel}</Text>
-          <Feather name="chevron-down" size={14} color={theme.muted} />
+          <Feather name="arrow-up-down" size={13} color={theme.subtext} />
+          <Text
+            style={[
+              fontWeightStyle('600'),
+              { fontSize: 12.5, color: theme.text },
+            ]}
+          >
+            {sortLabel}
+          </Text>
+          <Feather name="chevron-down" size={13} color={theme.muted} />
         </Touchable>
       </View>
 
@@ -213,11 +245,11 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
         <Card>
           <EmptyState
             icon={query ? 'search' : 'folder'}
-            title={query ? 'No matching files' : 'Nothing here yet'}
+            title={query ? 'No matching documents' : 'No files in this view'}
             message={
               query
-                ? `We couldn't find anything for "${query}". Try a different name or filter.`
-                : 'Open a file from your device or create a new one to get started.'
+                ? `Nothing matched "${query}". Try another keyword or switch category.`
+                : 'Import a document from your phone or scan a page to get started.'
             }
             action={
               query ? (
@@ -231,15 +263,20 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
       ) : layoutMode === 'grid' ? (
         <ResponsiveGrid
           data={filtered}
-          minItemWidth={isPhone ? 150 : 200}
+          minItemWidth={isCompact ? 142 : isPhone ? 156 : 196}
           maxColumns={5}
           keyExtractor={(f) => f.id}
-          renderItem={(f) => (
-            <FileCard file={f} onPress={() => onOpenFile(f)} onMore={() => onMore(f)} />
+          renderItem={(f, _idx, itemW) => (
+            <FileCard
+              file={f}
+              width={itemW}
+              onPress={() => onOpenFile(f)}
+              onMore={() => onMore(f)}
+            />
           )}
         />
       ) : (
-        <Card padding={0} style={{ overflow: 'hidden', backgroundColor: theme.card }}>
+        <Card padding={0} style={{ overflow: 'hidden' }}>
           {filtered.map((f, i) => (
             <FileRow
               key={f.id}
@@ -252,7 +289,8 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
           ))}
         </Card>
       )}
-      <BottomSheet visible={sortOpen} onClose={() => setSortOpen(false)} title="Sort files">
+
+      <BottomSheet visible={sortOpen} onClose={() => setSortOpen(false)} title="Sort library">
         {SORTS.map((o) => {
           const active = o.id === sort;
           return (
@@ -263,7 +301,9 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
               description={o.desc}
               tint={active ? theme.accentText : undefined}
               tintBg={active ? theme.accentSoft : undefined}
-              trailing={active ? <Feather name="check" size={20} color={theme.accentText} /> : undefined}
+              trailing={
+                active ? <Feather name="check" size={19} color={theme.accentText} /> : undefined
+              }
               onPress={() => {
                 haptic('select');
                 onChangeSort(o.id);

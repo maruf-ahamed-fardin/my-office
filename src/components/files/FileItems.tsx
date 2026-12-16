@@ -1,12 +1,21 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { UniversalFileItem, whenLabel } from '../../core/file-types';
 import { useTheme } from '../../theme/ThemeContext';
-import { elevation, NATIVE_FORMAT_PALETTE, RADIUS, SPACE, TYPE } from '../../theme/theme';
+import {
+  elevation,
+  fontWeightStyle,
+  NATIVE_FORMAT_PALETTE,
+  RADIUS,
+  SPACE,
+  TABULAR_NUMS,
+  TYPE,
+} from '../../theme/theme';
 import { FormatEmblem } from '../icons/FormatEmblem';
 import { Touchable } from '../ui/primitives';
 import { haptic } from '../../core/haptics';
+import { FileThumbnail } from './FileThumbnail';
 
 export function fileMeta(f: UniversalFileItem) {
   const label = NATIVE_FORMAT_PALETTE[f.category]?.label || 'File';
@@ -18,15 +27,14 @@ interface FileItemProps {
   onPress: () => void;
   onMore: () => void;
   onToggleStar?: () => void;
-  /** Long-press handler; defaults to opening the actions (onMore) */
   onLongPress?: () => void;
-  /** Draw a divider under the row (when grouped inside a card) */
   divider?: boolean;
+  width?: number;
 }
 
 function useLongPress(fn: () => void) {
   return {
-    delayLongPress: 350,
+    delayLongPress: 340,
     onLongPress: () => {
       haptic('select');
       fn();
@@ -34,8 +42,15 @@ function useLongPress(fn: () => void) {
   };
 }
 
-/** Compact list row — use inside a grouped Card */
-export const FileRow: React.FC<FileItemProps> = ({ file, onPress, onMore, onToggleStar, onLongPress, divider }) => {
+/** Breathable list row — 48dp ergonomic actions, custom typography, hairline divider */
+export const FileRow: React.FC<FileItemProps> = ({
+  file,
+  onPress,
+  onMore,
+  onToggleStar,
+  onLongPress,
+  divider,
+}) => {
   const theme = useTheme();
   const longPress = useLongPress(onLongPress || onMore);
   return (
@@ -53,21 +68,37 @@ export const FileRow: React.FC<FileItemProps> = ({ file, onPress, onMore, onTogg
         alignItems: 'center',
         gap: 14,
         paddingLeft: SPACE.lg,
-        paddingRight: SPACE.sm,
-        paddingVertical: 12,
-        minHeight: 72,
-        borderBottomWidth: divider ? 1 : 0,
-        borderBottomColor: theme.border,
+        paddingRight: SPACE.xs + 2,
+        paddingVertical: 13,
+        minHeight: 70,
+        borderBottomWidth: divider ? StyleSheet.hairlineWidth : 0,
+        borderBottomColor: theme.borderStrong,
       }}
     >
       <FormatEmblem category={file.category} extension={file.extension} size="md" />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={[TYPE.subhead, { color: theme.text }]}>
-          {file.name}
+          {file.name.replace(/_/g, ' ')}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-          {file.starred ? <Feather name="star" size={12} color="#F5B400" /> : null}
-          <Text numberOfLines={1} style={[TYPE.caption, { color: theme.muted, flexShrink: 1 }]}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            marginTop: 3,
+          }}
+        >
+          {file.starred ? (
+            <Feather name="star" size={11.5} color="#E5A000" />
+          ) : null}
+          <Text
+            numberOfLines={1}
+            style={[
+              TYPE.caption,
+              TABULAR_NUMS,
+              { color: theme.muted, flexShrink: 1 },
+            ]}
+          >
             {fileMeta(file)} · {whenLabel(file)}
           </Text>
         </View>
@@ -75,102 +106,167 @@ export const FileRow: React.FC<FileItemProps> = ({ file, onPress, onMore, onTogg
       {onToggleStar ? (
         <Touchable
           onPress={onToggleStar}
+          scaleOnPress={false}
           hitSlop={6}
           accessibilityLabel={file.starred ? 'Remove star' : 'Add star'}
-          style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: 21,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
         >
-          <Feather name="star" size={18} color={file.starred ? '#F5B400' : theme.muted} />
+          <Feather
+            name="star"
+            size={17}
+            color={file.starred ? '#E5A000' : theme.muted}
+          />
         </Touchable>
       ) : null}
       <Touchable
         onPress={onMore}
+        scaleOnPress={false}
         hitSlop={6}
         accessibilityLabel={`More actions for ${file.name}`}
-        style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}
+        style={{
+          width: 42,
+          height: 42,
+          borderRadius: 21,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
       >
-        <Feather name="more-vertical" size={19} color={theme.subtext} />
+        <Feather name="more-horizontal" size={18} color={theme.subtext} />
       </Touchable>
     </Touchable>
   );
 };
 
-/** Grid card with a tinted preview area */
-export const FileCard: React.FC<FileItemProps> = ({ file, onPress, onMore, onLongPress }) => {
+/** Grid card with live miniature document preview framed on a tonal archival mat */
+export const FileCard: React.FC<FileItemProps> = ({
+  file,
+  onPress,
+  onMore,
+  onLongPress,
+  width = 170,
+}) => {
   const theme = useTheme();
   const longPress = useLongPress(onLongPress || onMore);
-  const palette = NATIVE_FORMAT_PALETTE[file.category] || NATIVE_FORMAT_PALETTE.binary;
+  const previewW = Math.max(110, width - 20);
+  const previewH = Math.round(previewW * 0.82);
+
   return (
-    <Touchable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`Open ${file.name}`}
-      accessibilityHint="Long-press for more actions"
-      {...longPress}
-      hoverStyle={{ borderColor: theme.borderStrong }}
-      style={[
-        {
-          backgroundColor: theme.card,
-          borderRadius: RADIUS.xl,
-          borderWidth: 1,
-          borderColor: theme.border,
-          overflow: 'hidden',
-        },
-        elevation(theme, 1),
-      ]}
+    <View
+      style={{
+        backgroundColor: theme.card,
+        borderRadius: RADIUS.lg,
+        borderWidth: 1,
+        borderColor: theme.border,
+        overflow: 'hidden',
+      }}
     >
-      <View
+      <Touchable
+        onPress={onPress}
+        scaleOnPress={false}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${file.name}`}
+        accessibilityHint="Long-press for more actions"
+        {...longPress}
+        hoverStyle={{ opacity: 0.94 }}
         style={{
-          height: 108,
-          backgroundColor: palette.tintBg,
+          backgroundColor: theme.cardAlt,
+          paddingTop: 12,
+          paddingHorizontal: 10,
           alignItems: 'center',
-          justifyContent: 'center',
+          overflow: 'hidden',
         }}
       >
-        <FormatEmblem category={file.category} extension={file.extension} size="xl" />
+        <View
+          style={[
+            {
+              borderTopLeftRadius: 6,
+              borderTopRightRadius: 6,
+              overflow: 'hidden',
+            },
+            elevation(theme, 1),
+          ]}
+        >
+          <FileThumbnail file={file} width={previewW} height={previewH} />
+        </View>
         {file.starred ? (
           <View
             style={{
               position: 'absolute',
-              top: 10,
-              left: 10,
-              width: 26,
-              height: 26,
-              borderRadius: 13,
+              top: 8,
+              left: 8,
+              width: 24,
+              height: 24,
+              borderRadius: 12,
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: theme.card,
             }}
           >
-            <Feather name="star" size={13} color="#F5B400" />
+            <Feather name="star" size={12} color="#E5A000" />
           </View>
         ) : null}
+      </Touchable>
+
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingLeft: 12,
+          paddingRight: 4,
+          paddingVertical: 10,
+          gap: 8,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: theme.border,
+        }}
+      >
+        <FormatEmblem category={file.category} size="sm" />
+        <Touchable
+          onPress={onPress}
+          scaleOnPress={false}
+          style={{ flex: 1, minWidth: 0 }}
+        >
+          <Text
+            numberOfLines={1}
+            style={[
+              fontWeightStyle('600'),
+              { color: theme.text, fontSize: 13.5, letterSpacing: -0.1 },
+            ]}
+          >
+            {file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ')}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={[
+              TYPE.caption,
+              TABULAR_NUMS,
+              { color: theme.muted, marginTop: 1 },
+            ]}
+          >
+            {file.extension} · {file.sizeFormatted}
+          </Text>
+        </Touchable>
         <Touchable
           onPress={onMore}
-          hitSlop={6}
+          scaleOnPress={false}
+          hitSlop={8}
           accessibilityLabel={`More actions for ${file.name}`}
           style={{
-            position: 'absolute',
-            top: 8,
-            right: 8,
-            width: 32,
-            height: 32,
-            borderRadius: 16,
+            width: 34,
+            height: 34,
+            borderRadius: 17,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: theme.card,
           }}
         >
-          <Feather name="more-horizontal" size={17} color={theme.subtext} />
+          <Feather name="more-vertical" size={15} color={theme.muted} />
         </Touchable>
       </View>
-      <View style={{ padding: 14, gap: 3 }}>
-        <Text numberOfLines={1} style={[TYPE.subhead, { color: theme.text, fontSize: 14.5 }]}>
-          {file.name}
-        </Text>
-        <Text numberOfLines={1} style={[TYPE.caption, { color: theme.muted }]}>
-          {fileMeta(file)}
-        </Text>
-      </View>
-    </Touchable>
+    </View>
   );
 };
