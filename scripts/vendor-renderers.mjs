@@ -23,6 +23,7 @@ const PACKAGES = {
   pdfjs: { name: 'pdfjs-dist', version: '3.11.174' },
   docx: { name: 'docx-preview', version: '0.3.5' },
   pptx: { name: 'pptx-preview', version: '1.0.7' },
+  ocrad: { name: 'ocrad.js', version: '0.0.1' },
 };
 
 function extractedDir() {
@@ -71,4 +72,5 @@ emit('pdfWorker.ts', `pdf.js ${PACKAGES.pdfjs.version} (pdf.worker.min.js)`, 'Ap
 emit('jszip.ts', `JSZip ${jszipVersion}`, 'MIT', read(join(ROOT, 'node_modules', 'jszip', 'dist', 'jszip.min.js')), { inline: true });
 emit('docxPreview.ts', `docx-preview ${PACKAGES.docx.version}`, 'Apache-2.0', read(pkgFile(base, 'docx', 'dist/docx-preview.min.js')), { inline: true });
 emit('pptxPreview.ts', `pptx-preview ${PACKAGES.pptx.version}`, 'ISC', read(pkgFile(base, 'pptx', 'dist/pptx-preview.umd.js')), { inline: true });
+emit('ocrad.ts', `ocrad.js ${PACKAGES.ocrad.version} (GNU Ocrad JS)`, 'GPL-3.0', read(pkgFile(base, 'ocrad', 'ocrad.js')), { inline: true });
 console.log('Done.');

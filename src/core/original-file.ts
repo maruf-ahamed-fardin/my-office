@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system';
-import { bytesToBase64 } from './bytes';
+import { base64ToBytes, bytesToBase64 } from './bytes';
 import { UniversalFileItem } from './file-types';
 
 /* Keeps the user's original file bytes so it can be rendered exactly as-is. */
@@ -91,7 +91,48 @@ export async function deleteImportedFile(uri?: string): Promise<void> {
   }
 }
 
+/**
+ * Persists a processed JPEG/PNG base64 or data-URI image permanently offline.
+ * On iOS/Android writes a real file in <documents>/imports so workspace JSON stays small;
+ * on Web returns a self-contained data URI that renders directly in <Image />.
+ */
+export async function persistBase64Image(
+  dataUriOrB64: string,
+  name: string,
+  id: string,
+  mime = 'image/jpeg'
+): Promise<{ uri: string; sizeBytes: number }> {
+  const comma = dataUriOrB64.indexOf(',');
+  const b64 = comma >= 0 ? dataUriOrB64.slice(comma + 1) : dataUriOrB64;
+  const bytes = base64ToBytes(b64);
+
+  if (Platform.OS === 'web') {
+    return {
+      uri: `data:${mime};base64,${b64}`,
+      sizeBytes: bytes.byteLength,
+    };
+  }
+
+  try {
+    const dir = importsDir();
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    const safe = name.replace(/[^\w.\-]+/g, '_').slice(-80);
+    const dest = new FileSystem.File(dir, `${id}-${safe}`);
+    await dest.write(bytes);
+    return { uri: dest.uri, sizeBytes: bytes.byteLength };
+  } catch {
+    return {
+      uri: `data:${mime};base64,${b64}`,
+      sizeBytes: bytes.byteLength,
+    };
+  }
+}
+
 export async function readFileBase64(uri: string): Promise<string> {
+  if (uri.startsWith('data:')) {
+    const comma = uri.indexOf(',');
+    return comma >= 0 ? uri.slice(comma + 1) : uri;
+  }
   if (uri.startsWith(IDB_PREFIX)) {
     const bytes = await idbRequest<ArrayBuffer | undefined>('readonly', (s) => s.get(uri.slice(IDB_PREFIX.length)));
     if (!bytes) throw new Error('Original file not found');

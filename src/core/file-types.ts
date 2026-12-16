@@ -42,8 +42,9 @@ export interface ExcelSheetData {
   summaryMetrics?: { label: string; value: string; delta: string; positive: boolean }[];
 }
 
-export type ScanFilterPreset = 'original' | 'magic' | 'bw' | 'grayscale';
+export type ScanFilterPreset = 'original' | 'magic' | 'bw' | 'lighten' | 'grayscale';
 export type ScanPageLayout = 'a4' | 'full';
+export type ScanQualityPreset = 'small' | 'medium' | 'hd';
 
 export interface PdfDocumentData {
   objectUrl?: string;
@@ -54,14 +55,20 @@ export interface PdfDocumentData {
   isSigned: boolean;
   signerName?: string;
   signatureHash?: string;
+  /** Optional hand-drawn ink signature PNG data URI or persisted file URI */
+  signatureImageUri?: string;
   watermark?: string;
   scanLayout?: ScanPageLayout;
+  scanQuality?: ScanQualityPreset;
   pages: {
     pageNumber: number;
     title: string;
     scanImageUri?: string;
+    scanOriginalUri?: string;
     scanRotation?: number;
     scanFilter?: ScanFilterPreset;
+    ocrText?: string;
+    signatureImageUri?: string;
     clauses: { heading: string; text: string; highlighted?: string }[];
     keyTerms?: { label: string; value: string }[];
   }[];
