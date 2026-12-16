@@ -72,6 +72,23 @@ export const PdfPages: React.FC<PdfPagesProps> = ({ pdf, paper, highlights, onAc
               </Text>
             </View>
           ) : null}
+          {isLast && pdf.isSigned && pdf.signatureImageUri && !page.signatureImageUri ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                right: 36,
+                bottom: 36,
+                alignItems: 'flex-end',
+              }}
+            >
+              <Image
+                source={{ uri: pdf.signatureImageUri }}
+                resizeMode="contain"
+                style={{ width: 148, height: 56 }}
+              />
+            </View>
+          ) : null}
         </View>
       );
     }
@@ -158,7 +175,7 @@ export const PdfPages: React.FC<PdfPagesProps> = ({ pdf, paper, highlights, onAc
                     transform: page.scanRotation ? [{ rotate: `${page.scanRotation}deg` }] : undefined,
                   }}
                 />
-                {page.scanFilter === 'bw' || page.scanFilter === 'grayscale' ? (
+                {!page.scanOriginalUri && (page.scanFilter === 'bw' || page.scanFilter === 'grayscale') ? (
                   <View
                     pointerEvents="none"
                     style={{
@@ -226,6 +243,13 @@ export const PdfPages: React.FC<PdfPagesProps> = ({ pdf, paper, highlights, onAc
 
             {isLast && pdf.isSigned ? (
               <View style={{ marginTop: 18, alignSelf: 'flex-end', width: 200 }}>
+                {pdf.signatureImageUri && !page.signatureImageUri ? (
+                  <Image
+                    source={{ uri: pdf.signatureImageUri }}
+                    resizeMode="contain"
+                    style={{ width: 140, height: 50, marginBottom: 2, alignSelf: 'flex-end' }}
+                  />
+                ) : null}
                 <Text style={{ fontSize: 18, fontStyle: 'italic', color: paper.titleColor, fontWeight: '500' }}>
                   {pdf.signerName || 'Signed'}
                 </Text>

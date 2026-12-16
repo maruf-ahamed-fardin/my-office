@@ -9,10 +9,13 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { UniversalFileItem } from '../../core/file-types';
+import { exportAndShareImageFile } from '../../core/format-converter';
+import { persistBase64Image } from '../../core/original-file';
 import { pdfDataFromRenderer } from '../../core/pdf-text';
 import { AppThemeColors, MONO_FONT, RADIUS, SPACE } from '../../theme/theme';
 import { StageToggle } from '../document/PageStage';
 import { PdfPages } from '../document/PdfPages';
+import { SignaturePadModal } from '../scanner/SignaturePadModal';
 import {
   CAMSCANNER_FILTERS,
   CamScannerFilterMode,
@@ -60,6 +63,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
   const [showWatermarkBox, setShowWatermarkBox] = useState(false);
   const [showOcrDrawer, setShowOcrDrawer] = useState(false);
   const [showSignBox, setShowSignBox] = useState(false);
+  const [showDrawPad, setShowDrawPad] = useState(false);
   const [watermarkInput, setWatermarkInput] = useState(
     pdf?.watermark || 'CONFIDENTIAL'
   );
@@ -219,6 +223,29 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
               </Text>
             </TouchableOpacity>
           )}
+
+          {page.scanImageUri ? (
+            <TouchableOpacity
+              activeOpacity={0.78}
+              onPress={async () => {
+                const base = file.name.replace(/\.[^.]+$/, '');
+                const res = await exportAndShareImageFile(
+                  page.scanImageUri!,
+                  `${base}_Page_${pageIdx + 1}.jpg`
+                );
+                onShowToast(res.message);
+              }}
+              style={[
+                viewerStyles.pillBtn,
+                { backgroundColor: theme.cardAlt, borderColor: theme.border },
+              ]}
+            >
+              <Feather name="image" size={12} color={theme.text} />
+              <Text style={[viewerStyles.pillBtnText, { color: theme.text }]}>
+                Save JPG
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </ScrollView>
 
         {/* Paper Look Presets */}
@@ -384,11 +411,18 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
           >
             {[
               page.title,
-              ...page.clauses.map((c) =>
-                [c.heading, `${c.text}${c.highlighted || ''}`]
-                  .filter(Boolean)
-                  .join('\n')
-              ),
+              page.ocrText,
+              ...page.clauses
+                .filter(
+                  (c) =>
+                    !c.text.includes('Tap Edit to add a transcription') &&
+                    !c.text.includes('Captured optical document image')
+                )
+                .map((c) =>
+                  [c.heading, `${c.text}${c.highlighted || ''}`]
+                    .filter(Boolean)
+                    .join('\n')
+                ),
             ]
               .filter(Boolean)
               .join('\n\n') || 'No text recognized on this page yet.'}
@@ -406,12 +440,70 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
         >
           <View style={viewerStyles.rowBetween}>
             <Text style={[viewerStyles.sectionLabel, { color: theme.text }]}>
-              Add Signature Block
+              Add Signature (Draw or Type)
             </Text>
             <TouchableOpacity onPress={() => setShowSignBox(false)}>
               <Feather name="x" size={16} color={theme.muted} />
             </TouchableOpacity>
           </View>
+
+          {pdf.signatureImageUri ? (
+            <View
+              style={[
+                viewerStyles.rowBetween,
+                {
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                  borderRadius: RADIUS.sm,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                },
+              ]}
+            >
+              <Image
+                source={{ uri: pdf.signatureImageUri }}
+                resizeMode="contain"
+                style={{ width: 150, height: 48 }}
+              />
+              <TouchableOpacity
+                onPress={() => {
+                  onUpdatePdf((prev) => ({
+                    ...prev,
+                    signatureImageUri: undefined,
+                    isSigned: Boolean(prev.signerName),
+                  }));
+                  onShowToast('Removed drawn signature');
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '600', color: theme.danger }}>
+                  Remove
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          <View style={viewerStyles.rowWrap}>
+            <TouchableOpacity
+              onPress={() => setShowDrawPad(true)}
+              style={[
+                viewerStyles.pillBtn,
+                {
+                  backgroundColor: theme.accentSoft,
+                  borderColor: theme.accent,
+                  paddingVertical: 8,
+                },
+              ]}
+            >
+              <Feather name="edit-3" size={13} color={theme.accentText} />
+              <Text
+                style={[viewerStyles.pillBtnText, { color: theme.accentText }]}
+              >
+                {pdf.signatureImageUri ? 'Redraw Ink Signature' : 'Draw Signature with Finger'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={viewerStyles.rowCenterGap}>
             <TextInput
               value={signerName}
@@ -450,7 +542,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
               <Text
                 style={[viewerStyles.pillBtnText, { color: theme.primaryText }]}
               >
-                Sign
+                Apply
               </Text>
             </TouchableOpacity>
           </View>
@@ -1097,6 +1189,27 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
           </Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <SignaturePadModal
+        visible={showDrawPad}
+        onClose={() => setShowDrawPad(false)}
+        onSave={async (pngDataUri) => {
+          const saved = await persistBase64Image(
+            pngDataUri,
+            'signature.png',
+            `pdf-sig-${Date.now()}`,
+            'image/png'
+          );
+          onUpdatePdf((prev) => ({
+            ...prev,
+            isSigned: true,
+            signatureImageUri: saved.uri,
+            signerName: signerName.trim() || prev.signerName || 'Authorized Signer',
+          }));
+          setShowSignBox(false);
+          onShowToast('Hand-drawn signature applied');
+        }}
+      />
     </View>
   );
 };
