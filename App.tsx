@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   BackHandler,
-  Easing,
   Platform,
   ScrollView,
   Text,
@@ -11,16 +10,12 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
-} from '@expo-google-fonts/plus-jakarta-sans';
-import {
-  JetBrainsMono_500Medium,
-  JetBrainsMono_600SemiBold,
-} from '@expo-google-fonts/jetbrains-mono';
+import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
+import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
+import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono/500Medium';
+import { JetBrainsMono_600SemiBold } from '@expo-google-fonts/jetbrains-mono/600SemiBold';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UniversalFileItem, whenLabel } from './src/core/file-types';
@@ -50,6 +45,7 @@ import { SideNav } from './src/components/layout/SideNav';
 import { UniversalViewerStage } from './src/components/engines/UniversalViewerStage';
 import { PhotoToPdfStudio } from './src/components/scanner/PhotoToPdfStudio';
 import { BottomSheet, SheetAction, Toast, ToastState } from './src/components/ui/overlays';
+import { EASE_OUT_STRONG, useReduceMotion } from './src/components/ui/motion';
 import { Button, Overline, TextField } from './src/components/ui/primitives';
 import { DocScrollProvider, useDocScrollController } from './src/components/document/DocScroll';
 import { PageIndicatorPill } from './src/components/document/PageStage';
@@ -61,15 +57,20 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 
 /** Fades + lifts its children in on mount. Owns its value, so remounts are safe. */
 const FadeIn: React.FC<{ children: React.ReactNode; style?: object }> = ({ children, style }) => {
-  const v = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
+  const v = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
   useEffect(() => {
+    if (reduceMotion) {
+      v.setValue(1);
+      return;
+    }
     Animated.timing(v, {
       toValue: 1,
-      duration: 200,
-      easing: Easing.bezier(0.23, 1, 0.32, 1),
+      duration: 190,
+      easing: EASE_OUT_STRONG,
       useNativeDriver: Platform.OS !== 'web',
     }).start();
-  }, [v]);
+  }, [v, reduceMotion]);
   return (
     <Animated.View
       style={[

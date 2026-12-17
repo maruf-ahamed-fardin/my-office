@@ -14,6 +14,7 @@ import { StageToggle } from '../document/PageStage';
 import { WordPages } from '../document/WordPages';
 import { viewerStyles } from './viewerShared';
 
+import { fontWeightStyle } from '../../theme/theme';
 const INK = '#0F172A';
 const BODY = '#1E293B';
 const MUTED = '#64748B';
@@ -123,7 +124,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                 <Text
                   style={{
                     fontSize: 12,
-                    fontWeight: '600',
+                    ...fontWeightStyle('600'),
                     color: active ? theme.primaryText : theme.subtext,
                   }}
                 >
@@ -267,7 +268,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                         color: WORD_BLUE,
                         borderColor: PAPER_BORDER,
                         backgroundColor: SOFT_SURFACE,
-                        fontWeight: '700',
+                        ...fontWeightStyle('700'),
                       },
                     ]}
                   />
@@ -286,7 +287,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                         borderColor: PAPER_BORDER,
                         backgroundColor: SOFT_SURFACE,
                         fontSize: fs(20),
-                        fontWeight: '800',
+                        ...fontWeightStyle('700'),
                       },
                     ]}
                   />
@@ -313,7 +314,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                     <Text
                       style={{
                         fontSize: 10.5,
-                        fontWeight: '800',
+                        ...fontWeightStyle('700'),
                         letterSpacing: 1,
                         color: WORD_BLUE,
                       }}
@@ -325,7 +326,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                     style={{
                       fontSize: fs(23),
                       lineHeight: fs(30),
-                      fontWeight: '800',
+                      ...fontWeightStyle('700'),
                       color: INK,
                       letterSpacing: -0.4,
                     }}
@@ -400,7 +401,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                           color: '#1E3A8A',
                           borderColor: PAPER_BORDER,
                           backgroundColor: '#FFFFFF',
-                          fontWeight: '700',
+                          ...fontWeightStyle('700'),
                           fontSize: fs(14.5),
                         },
                       ]}
@@ -513,7 +514,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                               ? fs(16)
                               : fs(14.5),
                           lineHeight: fs(23),
-                          fontWeight: '700',
+                          ...fontWeightStyle('700'),
                           color: '#1E3A8A',
                           marginTop: 4,
                         }}
@@ -570,7 +571,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                               color: '#1E3A8A',
                               borderColor: '#BFDBFE',
                               backgroundColor: '#FFFFFF',
-                              fontWeight: '700',
+                              ...fontWeightStyle('700'),
                             },
                           ]}
                         />
@@ -602,7 +603,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                         <Text
                           style={{
                             fontSize: fs(13.5),
-                            fontWeight: '700',
+                            ...fontWeightStyle('700'),
                             color: '#1E3A8A',
                           }}
                         >
@@ -679,7 +680,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                                   }
                                   style={{
                                     color: INK,
-                                    fontWeight: '700',
+                                    ...fontWeightStyle('700'),
                                     fontSize: fs(12.5),
                                     padding: 0,
                                   }}
@@ -688,7 +689,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
                                 <Text
                                   style={{
                                     color: INK,
-                                    fontWeight: '700',
+                                    ...fontWeightStyle('700'),
                                     fontSize: fs(12.5),
                                   }}
                                 >
@@ -884,7 +885,7 @@ export const WordEngineView: React.FC<WordEngineViewProps> = ({
             >
               <View style={viewerStyles.rowBetween}>
                 <Text
-                  style={{ fontSize: 12.5, fontWeight: '700', color: theme.text }}
+                  style={{ fontSize: 12.5, ...fontWeightStyle('700'), color: theme.text }}
                 >
                   {cm.author}
                 </Text>

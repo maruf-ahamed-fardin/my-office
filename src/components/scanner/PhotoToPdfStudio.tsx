@@ -38,6 +38,7 @@ import {
 } from './ScannerWorkbenchView';
 import { SignaturePadModal } from './SignaturePadModal';
 
+import { fontWeightStyle } from '../../theme/theme';
 export interface ScannedPageDraft {
   id: string;
   /** Latest pixel-baked JPEG data URI (or raw URI before first bake) */
@@ -733,7 +734,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                   <Text
                     style={{
                       fontSize: 11.5,
-                      fontWeight: '700',
+                      ...fontWeightStyle('700'),
                       color: active ? theme.primaryText : theme.subtext,
                     }}
                   >
@@ -812,7 +813,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                   <Text
                     style={{
                       fontSize: 12,
-                      fontWeight: '700',
+                      ...fontWeightStyle('700'),
                       color: active ? theme.accentText : theme.text,
                     }}
                   >
@@ -850,7 +851,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                 <Text
                   style={{
                     fontSize: 12,
-                    fontWeight: '700',
+                    ...fontWeightStyle('700'),
                     color: idSlot === 'preview' ? theme.primaryText : theme.text,
                   }}
                 >
@@ -1032,7 +1033,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                   backgroundColor: 'rgba(15, 23, 42, 0.78)',
                 }}
               >
-                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 11, ...fontWeightStyle('700') }}>
                   {stageMode === 'crop'
                     ? 'Drag 4 corners to straighten'
                     : scanMode === 'idcard' && idSlot === 'preview'
@@ -1148,7 +1149,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                           style={{
                             width: 72,
                             fontSize: 12,
-                            fontWeight: '600',
+                            ...fontWeightStyle('600'),
                             color: theme.text,
                           }}
                         >
@@ -1221,12 +1222,12 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                           }))
                         }
                       >
-                        <Text style={{ fontSize: 12, fontWeight: '600', color: theme.accentText }}>
+                        <Text style={{ fontSize: 12, ...fontWeightStyle('600'), color: theme.accentText }}>
                           Reset sliders
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => setActiveDrawer('none')}>
-                        <Text style={{ fontSize: 12, fontWeight: '600', color: theme.subtext }}>
+                        <Text style={{ fontSize: 12, ...fontWeightStyle('600'), color: theme.subtext }}>
                           Done
                         </Text>
                       </TouchableOpacity>
@@ -1253,19 +1254,19 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                         justifyContent: 'space-between',
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>
+                      <Text style={{ fontSize: 12, ...fontWeightStyle('700'), color: theme.text }}>
                         Offline OCR Extracted Text
                       </Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         {activePage.ocrText ? (
                           <TouchableOpacity onPress={handleCopyOcr}>
-                            <Text style={{ fontSize: 12, fontWeight: '700', color: theme.accentText }}>
+                            <Text style={{ fontSize: 12, ...fontWeightStyle('700'), color: theme.accentText }}>
                               Copy
                             </Text>
                           </TouchableOpacity>
                         ) : null}
                         <TouchableOpacity onPress={handleRunOcr} disabled={ocrBusy}>
-                          <Text style={{ fontSize: 12, fontWeight: '600', color: theme.subtext }}>
+                          <Text style={{ fontSize: 12, ...fontWeightStyle('600'), color: theme.subtext }}>
                             {ocrBusy ? 'Scanning…' : 'Rescan'}
                           </Text>
                         </TouchableOpacity>
@@ -1390,7 +1391,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                           <Text
                             style={{
                               fontSize: 12,
-                              fontWeight: '600',
+                              ...fontWeightStyle('600'),
                               color: selected ? theme.primaryText : theme.subtext,
                             }}
                           >
@@ -1417,7 +1418,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                         <Text
                           style={{
                             fontSize: 11.5,
-                            fontWeight: '700',
+                            ...fontWeightStyle('700'),
                             color: theme.accentText,
                           }}
                         >
@@ -1586,7 +1587,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                               style={{
                                 color: '#FFFFFF',
                                 fontSize: 9.5,
-                                fontWeight: '700',
+                                ...fontWeightStyle('700'),
                               }}
                             >
                               {idx + 1}
@@ -1612,7 +1613,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                         }}
                       >
                         <Feather name="camera" size={15} color={theme.text} />
-                        <Text style={{ fontSize: 10, fontWeight: '600', color: theme.subtext }}>
+                        <Text style={{ fontSize: 10, ...fontWeightStyle('600'), color: theme.subtext }}>
                           + Cam
                         </Text>
                       </Touchable>
@@ -1633,7 +1634,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
                       }}
                     >
                       <Feather name="plus" size={15} color={theme.text} />
-                      <Text style={{ fontSize: 10, fontWeight: '600', color: theme.subtext }}>
+                      <Text style={{ fontSize: 10, ...fontWeightStyle('600'), color: theme.subtext }}>
                         + Photo
                       </Text>
                     </Touchable>
@@ -1693,7 +1694,7 @@ export const PhotoToPdfStudio: React.FC<PhotoToPdfStudioProps> = ({
             }}
           >
             <ActivityIndicator size="large" color="#FFFFFF" />
-            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 14, ...fontWeightStyle('600') }}>
               {busyLabel}
             </Text>
           </View>

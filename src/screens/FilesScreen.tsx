@@ -228,7 +228,7 @@ export const FilesScreen: React.FC<FilesScreenProps> = ({
             borderColor: theme.border,
           }}
         >
-          <Feather name="arrow-up-down" size={13} color={theme.subtext} />
+          <Feather name="sliders" size={13} color={theme.subtext} />
           <Text
             style={[
               fontWeightStyle('600'),

@@ -7,6 +7,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { RADIUS, SPACE, TYPE } from '../../theme/theme';
 import { Button, IconButton } from '../ui/primitives';
 
+import { fontWeightStyle } from '../../theme/theme';
 interface SignaturePadModalProps {
   visible: boolean;
   onClose: () => void;
@@ -349,7 +350,7 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
                     <Text
                       style={{
                         fontSize: 12,
-                        fontWeight: '600',
+                        ...fontWeightStyle('600'),
                         color: active ? theme.accentText : theme.subtext,
                       }}
                     >
