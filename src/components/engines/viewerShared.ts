@@ -1,6 +1,5 @@
-import { StyleSheet } from 'react-native';
-import { MONO_FONT, RADIUS, SPACE } from '../../theme/theme';
-
+import { Platform, StyleSheet } from 'react-native';
+import { FONT, fontWeightStyle, RADIUS, SPACE } from '../../theme/theme';
 export type CamScannerFilterMode =
   | 'magic'
   | 'original'
@@ -96,13 +95,13 @@ export const viewerStyles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    ...fontWeightStyle('600'),
     letterSpacing: 0.2,
   },
   monoLabel: {
-    fontFamily: MONO_FONT,
+    fontFamily: FONT.monoBold,
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
   },
   rowCenter: {
     flexDirection: 'row',
@@ -136,7 +135,7 @@ export const viewerStyles = StyleSheet.create({
   },
   pillBtnText: {
     fontSize: 12.5,
-    fontWeight: '600',
+    ...fontWeightStyle('600'),
   },
   paperStageWrap: {
     borderRadius: RADIUS.lg,
@@ -151,6 +150,7 @@ export const viewerStyles = StyleSheet.create({
     borderWidth: 1,
   },
   input: {
+    fontFamily: FONT.regular,
     borderWidth: 1,
     borderRadius: RADIUS.sm,
     paddingHorizontal: 10,
@@ -158,6 +158,7 @@ export const viewerStyles = StyleSheet.create({
     fontSize: 13.5,
   },
   inputSm: {
+    fontFamily: FONT.regular,
     borderWidth: 1,
     borderRadius: RADIUS.sm,
     paddingHorizontal: 9,
@@ -165,6 +166,7 @@ export const viewerStyles = StyleSheet.create({
     fontSize: 12.5,
   },
   inputMultiline: {
+    fontFamily: FONT.regular,
     borderWidth: 1,
     borderRadius: RADIUS.sm,
     paddingHorizontal: 11,
@@ -176,7 +178,7 @@ export const viewerStyles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    ...fontWeightStyle('700'),
     letterSpacing: 0.4,
     textTransform: 'uppercase',
     marginBottom: 4,
@@ -199,7 +201,7 @@ export const viewerStyles = StyleSheet.create({
   },
   addInlineBtnText: {
     fontSize: 12.5,
-    fontWeight: '600',
+    ...fontWeightStyle('600'),
   },
   deleteIconBtn: {
     width: 30,

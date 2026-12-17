@@ -7,6 +7,7 @@ import { RADIUS, SPACE } from '../../theme/theme';
 import { Touchable } from '../ui/primitives';
 import { useDocScroll } from './DocScroll';
 
+import { fontWeightStyle } from '../../theme/theme';
 /* ==========================================================================
    PageStage — renders fixed-proportion document pages on a calibrated desk
    backdrop, with a single compact browser-style toolbar (caption, tools, zoom, grid).
@@ -251,7 +252,7 @@ export const PageStage: React.FC<PageStageProps> = ({
               </ScaledPage>
             </View>
           </View>
-          <Text style={{ fontSize: 12, fontWeight: '700', color: i === active ? theme.accentText : theme.subtext }}>
+          <Text style={{ fontSize: 12, ...fontWeightStyle('700'), color: i === active ? theme.accentText : theme.subtext }}>
             {i + 1}
           </Text>
         </Touchable>
@@ -287,7 +288,7 @@ export const PageStage: React.FC<PageStageProps> = ({
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-          <Text numberOfLines={1} style={{ fontSize: 12.5, fontWeight: '600', color: theme.text }}>
+          <Text numberOfLines={1} style={{ fontSize: 12.5, ...fontWeightStyle('600'), color: theme.text }}>
             {pageCount} {unit === 'Artboard' ? 'artboard' : `${unit.toLowerCase()}${pageCount === 1 ? '' : 's'}`}
           </Text>
           {caption ? (
@@ -323,7 +324,7 @@ export const PageStage: React.FC<PageStageProps> = ({
                 scaleOnPress={false}
                 style={{ minWidth: 40, height: 28, alignItems: 'center', justifyContent: 'center' }}
               >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>
+                <Text style={{ fontSize: 12, ...fontWeightStyle('700'), color: theme.text }}>
                   {zoomIdx === 0 ? 'Fit' : `${Math.round(ZOOMS[zoomIdx] * 100)}%`}
                 </Text>
               </Touchable>
@@ -401,7 +402,7 @@ export const PageIndicatorPill: React.FC<{
       >
         <Feather name="chevron-up" size={17} color="#FFFFFF" />
       </Touchable>
-      <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', paddingHorizontal: 6, minWidth: 60, textAlign: 'center' }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 13, ...fontWeightStyle('700'), paddingHorizontal: 6, minWidth: 60, textAlign: 'center' }}>
         {current + 1} / {total}
       </Text>
       <Touchable
@@ -441,7 +442,7 @@ export const StageToggle: React.FC<{
       }}
     >
       <Feather name={icon} size={14} color={fg} />
-      {!isPhone ? <Text style={{ fontSize: 12, fontWeight: '600', color: fg }}>{label}</Text> : null}
+      {!isPhone ? <Text style={{ fontSize: 12, ...fontWeightStyle('600'), color: fg }}>{label}</Text> : null}
     </Touchable>
   );
 };

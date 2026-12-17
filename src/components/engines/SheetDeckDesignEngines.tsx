@@ -16,6 +16,7 @@ import { StageToggle } from '../document/PageStage';
 import { SlideDeck } from '../document/SlideDeck';
 import { viewerStyles } from './viewerShared';
 
+import { fontWeightStyle } from '../../theme/theme';
 /* ============================================================================
    1. EXCEL SPREADSHEET ENGINE
 ============================================================================ */
@@ -161,7 +162,7 @@ export const SheetEngineView: React.FC<SheetEngineProps> = ({
                       {
                         color: theme.text,
                         borderColor: theme.border,
-                        fontWeight: '700',
+                        ...fontWeightStyle('700'),
                       },
                     ]}
                   />
@@ -174,7 +175,7 @@ export const SheetEngineView: React.FC<SheetEngineProps> = ({
                   <Text
                     style={{
                       fontSize: 18,
-                      fontWeight: '700',
+                      ...fontWeightStyle('700'),
                       color: theme.text,
                       marginTop: 2,
                     }}
@@ -185,7 +186,7 @@ export const SheetEngineView: React.FC<SheetEngineProps> = ({
                     <Text
                       style={{
                         fontSize: 11.5,
-                        fontWeight: '600',
+                        ...fontWeightStyle('600'),
                         color: theme.accentText,
                         marginTop: 2,
                       }}
@@ -703,7 +704,7 @@ export const PptxEngineView: React.FC<PptxEngineProps> = ({
                   color: theme.text,
                   borderColor: theme.border,
                   backgroundColor: theme.cardAlt,
-                  fontWeight: '700',
+                  ...fontWeightStyle('700'),
                   fontSize: 16,
                   marginBottom: 8,
                 },
@@ -848,7 +849,7 @@ export const PptxEngineView: React.FC<PptxEngineProps> = ({
                   style={{
                     color: active ? theme.accentText : theme.muted,
                     fontSize: 12,
-                    fontWeight: '700',
+                    ...fontWeightStyle('700'),
                   }}
                 >
                   Slide {idx + 1}
@@ -987,7 +988,7 @@ export const CanvaEngineView: React.FC<CanvaEngineProps> = ({
                 color: theme.text,
                 borderColor: theme.border,
                 backgroundColor: theme.cardAlt,
-                fontWeight: '700',
+                ...fontWeightStyle('700'),
               },
             ]}
           />
@@ -1167,7 +1168,7 @@ export const CanvaEngineView: React.FC<CanvaEngineProps> = ({
                       style={{
                         flex: 1,
                         fontSize: 13.5,
-                        fontWeight: '600',
+                        ...fontWeightStyle('600'),
                         color: theme.text,
                       }}
                     >
@@ -1462,6 +1463,6 @@ const sheetStyles = StyleSheet.create({
   },
   headerText: {
     fontSize: 12,
-    fontWeight: '700',
+    ...fontWeightStyle('700'),
   },
 });

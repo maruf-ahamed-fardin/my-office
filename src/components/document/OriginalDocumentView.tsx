@@ -10,6 +10,7 @@ import { RADIUS, SPACE, TYPE } from '../../theme/theme';
 import { Button, Touchable } from '../ui/primitives';
 import { buildOriginalHtml } from './originalHtml';
 
+import { fontWeightStyle } from '../../theme/theme';
 interface OriginalDocumentViewProps {
   uri: string;
   kind: OriginalKind;
@@ -253,7 +254,7 @@ export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({
               >
                 <Feather name="chevron-up" size={15} color={theme.text} />
               </Touchable>
-              <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.text, minWidth: 74, textAlign: 'center' }}>
+              <Text style={{ fontSize: 12.5, ...fontWeightStyle('600'), color: theme.text, minWidth: 74, textAlign: 'center' }}>
                 {unitLabel} {currentPage + 1} / {pages}
               </Text>
               <Touchable
@@ -275,7 +276,7 @@ export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Feather name="check-circle" size={13} color={theme.success} />
-              <Text style={{ fontSize: 12.5, fontWeight: '600', color: theme.subtext }}>
+              <Text style={{ fontSize: 12.5, ...fontWeightStyle('600'), color: theme.subtext }}>
                 {kind.toUpperCase()} Reader · Offline
               </Text>
             </View>
@@ -305,7 +306,7 @@ export const OriginalDocumentView: React.FC<OriginalDocumentViewProps> = ({
             accessibilityLabel="Fit width"
             style={{ minWidth: 44, height: 28, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text }}>
+            <Text style={{ fontSize: 12, ...fontWeightStyle('700'), color: theme.text }}>
               {zoomIdx === 0 ? 'Fit' : `${Math.round(ZOOMS[zoomIdx] * 100)}%`}
             </Text>
           </Touchable>

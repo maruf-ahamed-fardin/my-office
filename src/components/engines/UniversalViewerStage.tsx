@@ -18,10 +18,11 @@ import { originalKindOf } from '../../core/original-file';
 import { pdfDataFromRenderer } from '../../core/pdf-text';
 import {
   AppThemeColors,
-  elevation,
+  fontWeightStyle,
   NATIVE_FORMAT_PALETTE,
   RADIUS,
   SPACE,
+  TABULAR_NUMS,
   TYPE,
 } from '../../theme/theme';
 import { useLayout } from '../../theme/useLayout';
@@ -488,7 +489,7 @@ export const UniversalViewerStage: React.FC<UniversalViewerStageProps> = ({
                 {file.name}
               </Text>
             )}
-            <Text numberOfLines={1} style={[styles.docMeta, { color: theme.muted }]}>
+            <Text numberOfLines={1} style={[styles.docMeta, TABULAR_NUMS, { color: theme.muted }]}>
               {NATIVE_FORMAT_PALETTE[file.category]?.label || file.extension} ·{' '}
               {file.sizeFormatted} · {whenLabel(file)}
             </Text>
@@ -735,7 +736,7 @@ const styles = StyleSheet.create({
   },
   docTitleInput: {
     fontSize: 15,
-    fontWeight: '600',
+    ...fontWeightStyle('600'),
     borderWidth: 1,
     borderRadius: RADIUS.sm,
     paddingHorizontal: 10,
@@ -743,7 +744,7 @@ const styles = StyleSheet.create({
   },
   docMeta: {
     fontSize: 12.5,
-    fontWeight: '500',
+    ...fontWeightStyle('500'),
   },
   headerActions: {
     flexDirection: 'row',
@@ -765,7 +766,7 @@ const styles = StyleSheet.create({
   },
   editBannerText: {
     fontSize: 12,
-    fontWeight: '600',
+    ...fontWeightStyle('600'),
   },
   drawer: {
     borderWidth: 1,
@@ -780,7 +781,7 @@ const styles = StyleSheet.create({
   },
   drawerTitle: {
     fontSize: 13.5,
-    fontWeight: '600',
+    ...fontWeightStyle('600'),
   },
   findRow: {
     flexDirection: 'row',
@@ -796,7 +797,7 @@ const styles = StyleSheet.create({
   },
   convertLabel: {
     fontSize: 12.5,
-    fontWeight: '600',
+    ...fontWeightStyle('600'),
   },
   convertScroll: {
     flexDirection: 'row',

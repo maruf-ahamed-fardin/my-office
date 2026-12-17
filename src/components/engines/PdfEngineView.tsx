@@ -22,6 +22,7 @@ import {
   viewerStyles,
 } from './viewerShared';
 
+import { fontWeightStyle } from '../../theme/theme';
 interface PdfEngineViewProps {
   file: UniversalFileItem;
   theme: AppThemeColors;
@@ -476,7 +477,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
                   onShowToast('Removed drawn signature');
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: '600', color: theme.danger }}>
+                <Text style={{ fontSize: 12, ...fontWeightStyle('600'), color: theme.danger }}>
                   Remove
                 </Text>
               </TouchableOpacity>
@@ -718,7 +719,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
                     color: activeStyle.titleColor,
                     borderColor: activeStyle.paperBorder,
                     backgroundColor: inputSurfaceBg,
-                    fontWeight: '700',
+                    ...fontWeightStyle('700'),
                     fontSize: Math.round(15 * pdfZoom),
                   },
                 ]}
@@ -811,7 +812,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
                   <Text
                     style={{
                       fontSize: 12,
-                      fontWeight: '600',
+                      ...fontWeightStyle('600'),
                       color: activeStyle.accentColor,
                     }}
                   >
@@ -874,7 +875,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
                       viewerStyles.inputSm,
                       {
                         flex: 1.4,
-                        fontWeight: '600',
+                        ...fontWeightStyle('600'),
                         color: activeStyle.titleColor,
                         borderColor: activeStyle.paperBorder,
                         backgroundColor: activeStyle.paperBg,
@@ -973,7 +974,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
                       color: activeStyle.titleColor,
                       borderColor: activeStyle.paperBorder,
                       backgroundColor: activeStyle.paperBg,
-                      fontWeight: '700',
+                      ...fontWeightStyle('700'),
                     },
                   ]}
                 />
@@ -1112,7 +1113,7 @@ export const PdfEngineView: React.FC<PdfEngineViewProps> = ({
                   style={{
                     color: isCurr ? theme.accentText : theme.muted,
                     fontSize: 12,
-                    fontWeight: '700',
+                    ...fontWeightStyle('700'),
                   }}
                 >
                   Page {idx + 1}
